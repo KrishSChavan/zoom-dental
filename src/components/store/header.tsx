@@ -9,8 +9,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { BagIcon, MenuIcon } from "@/components/ui/icons";
 import { useCart } from "./cart-context";
 
-export function Wordmark() {
-  return <span className="text-[1.35rem] font-bold tracking-[-0.045em]">zoom<span className="font-normal text-blue"> dental</span></span>;
+export function Wordmark({ height = 40 }: { height?: number }) {
+  // eslint-disable-next-line @next/next/no-img-element -- small fixed logo file
+  return <img src="/logo.png" alt="Zoom Dental" width={Math.round(height * 237 / 77)} height={height} className="mix-blend-multiply" style={{ height, width: "auto" }} />;
 }
 
 export function Header({ equipment }: { equipment: { slug: string; name: string }[] }) {
@@ -23,7 +24,7 @@ export function Header({ equipment }: { equipment: { slug: string; name: string 
     <>
       <header className="glass glass-dense sticky top-0 z-40" style={{ position: "sticky" }}>
         <div className="wrap flex h-17 items-center gap-8">
-          <Link href="/" aria-label="Zoom Dental home" className="py-2"><Wordmark /></Link>
+          <Link href="/" aria-label="Zoom Dental home" className="block py-2"><Wordmark /></Link>
           <nav aria-label="Main" className="hidden flex-1 gap-1 lg:flex">
             {links.map((l) => {
               const on = path === l.href || path.startsWith(`${l.href}/`);

@@ -13,7 +13,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="lg:grid lg:grid-cols-[15rem_1fr]">
       <aside className="sticky top-0 z-30 border-b border-line bg-paper px-4 py-3 lg:flex lg:h-dvh lg:flex-col lg:border-r lg:border-b-0 lg:px-4 lg:py-7">
         <div className="mb-2 flex items-center justify-between lg:mb-8 lg:px-3.5">
-          <Link href="/admin" aria-label="Admin home"><Wordmark /></Link>
+          <Link href="/admin" aria-label="Admin home"><Wordmark height={32} /></Link>
           <span className="flex items-center text-sm lg:hidden"><Link href="/" target="_blank" className="px-3.5 py-2 text-muted hover:text-ink hover:underline">View site</Link><SignOut /></span>
         </div>
         <AdminNav />
