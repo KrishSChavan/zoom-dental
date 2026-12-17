@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Cart" };
 export default async function CartPage({ params }: PageProps<"/admin/carts/[id]">) {
   await requireAdmin();
   const { id } = await params;
-  const cart = /^\d{1,9}$/.test(id) ? await getCart(Number(id)) : null;
+  const cart = /^\d{1,9}$/.test(id) ? await getCart(Number(id), { forAdmin: true }) : null;
   if (!cart) notFound();
   const products = [...await getConsumables(), ...await getEquipment()].filter((p) => p.canBuy);
   const choices = products.flatMap((p) => p.variants.map((v): CartChoice => ({

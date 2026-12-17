@@ -31,7 +31,7 @@ export async function listProducts() {
 }
 export type ProductRow = Awaited<ReturnType<typeof listProducts>>[number];
 
-/** Every option on sale, with whether it needs restocking. Machines only count when sold online. */
+/** Every visible option, with whether it needs restocking. Machines only count when sold online. */
 export async function listInventory() {
   const rows = await db.select({ v: variants, p: products }).from(variants)
     .innerJoin(products, eq(products.id, variants.productId)).where(eq(variants.active, true))
@@ -70,7 +70,7 @@ export async function loadProduct(id: number) {
   const images = await db.select({ url: productImages.url, alt: productImages.alt }).from(productImages)
     .where(eq(productImages.productId, id)).orderBy(asc(productImages.sort), asc(productImages.id));
   const draft: ProductDraft = {
-    id, name: p.name, type: p.type, categoryId: p.categoryId, brand: row.brand ?? "", tagline: p.tagline, description: p.description,
+    id, updatedAt: p.updatedAt.toISOString(), name: p.name, type: p.type, categoryId: p.categoryId, brand: row.brand ?? "", tagline: p.tagline, description: p.description,
     art: ART_KINDS.find((k) => k === p.art) ?? "box", highlights: p.highlights.join("\n"), specs: p.specs, images, optionNames: p.optionNames,
     showPrice: p.showPrice, buyOnline: p.buyOnline, visible: p.visible,
     variants: vs.map((v) => ({
@@ -105,6 +105,12 @@ async function brandIdFor(tx: Tx, name: string) {
   return made.id;
 }
 
+/**
+ * Marks a product as changed, so a form opened before this refuses to save over it.
+ * Always moves forward by at least a millisecond, the precision the form sees.
+ */
+export const touched = sql<Date>`greatest(now(), ${products.updatedAt} + interval '1 millisecond')`;
+
 /** Creates or updates a product with its photos and options, all or nothing. Returns its ID. */
 export async function saveProduct(input: ProductInput, adminUserId: number) {
   let saved: { id: number; removedPhotos: string[] };
@@ -114,6 +120,7 @@ export async function saveProduct(input: ProductInput, adminUserId: number) {
     if (pgCode(e) === "23505") throw await duplicateSku(input);
     throw e;
   }
+  // A save that still has this photo either loaded after it was removed, so it cannot have it, or is refused as out of date.
   for (const url of saved.removedPhotos) {
     const [used] = await db.select({ id: productImages.id }).from(productImages).where(eq(productImages.url, url)).limit(1);
     if (!used) await deleteUpload(url);
@@ -123,6 +130,19 @@ export async function saveProduct(input: ProductInput, adminUserId: number) {
 
 async function write(tx: Tx, input: ProductInput, adminUserId: number) {
   const { id: existingId, name, type, tagline, description, art, highlights, specs, optionNames, showPrice, buyOnline, visible } = input;
+  const [locked] = existingId ? await tx.select().from(products).where(eq(products.id, existingId)).for("update") : [];
+  const current = existingId ? await tx.select().from(variants).where(eq(variants.productId, existingId)).for("update") : [];
+  // Counts first, so a count that moved is always reported, whatever else is wrong.
+  const moved = current.filter((c) => input.variants.some((v) => v.id === c.id && v.stock !== null && v.stockWas !== c.stock));
+  if (moved.length) {
+    const what = moved.map((c) => `${optionLabel(c.options, locked?.optionNames) || locked?.name || c.sku} is now ${c.stock}`).join(", ");
+    throw new UserError(`${moved.length > 1 ? "Some counts" : "A count"} changed while this page was open. ${what}. Check your ${moved.length > 1 ? "numbers" : "number"}, then save again.`);
+  }
+  if (existingId && !locked) throw new UserError("That product no longer exists.");
+  if (locked && locked.updatedAt.toISOString() !== input.updatedAt) {
+    throw new UserError("This product changed while this page was open. Reload the page to see the latest, then make your change again.");
+  }
+
   const [category] = await tx.select().from(categories).where(eq(categories.id, input.categoryId!));
   if (category?.type !== type) throw new UserError("Choose a category that matches the product type.");
   const values = {
@@ -132,9 +152,8 @@ async function write(tx: Tx, input: ProductInput, adminUserId: number) {
 
   let id: number;
   if (existingId) {
-    const [row] = await tx.update(products).set(values).where(eq(products.id, existingId)).returning({ id: products.id });
-    if (!row) throw new UserError("That product no longer exists.");
-    id = row.id;
+    await tx.update(products).set({ ...values, updatedAt: touched }).where(eq(products.id, existingId));
+    id = existingId;
   } else {
     const [{ last }] = await tx.select({ last: max(products.sort) }).from(products);
     [{ id }] = await tx.insert(products).values({ ...values, slug: await freeSlug(tx, products, name), sort: (last ?? 0) + 1 }).returning({ id: products.id });
@@ -145,7 +164,6 @@ async function write(tx: Tx, input: ProductInput, adminUserId: number) {
   for (const url of urls) if (!before.includes(url) && !(await uploadExists(url))) throw new UserError("One of the photos is missing. Remove it and add it again.");
   if (urls.length) await tx.insert(productImages).values(input.images.map((image, sort) => ({ ...image, productId: id, sort })));
 
-  const current = await tx.select().from(variants).where(eq(variants.productId, id)).for("update");
   // Move changed SKUs out of the way first, so two options can swap.
   const renamed = input.variants.filter((v) => v.id && current.some((c) => c.id === v.id && c.sku !== v.sku)).map((v) => v.id!);
   if (renamed.length) await tx.update(variants).set({ sku: sql`'changing-' || ${variants.id}` }).where(and(eq(variants.productId, id), inArray(variants.id, renamed)));
@@ -160,12 +178,9 @@ async function write(tx: Tx, input: ProductInput, adminUserId: number) {
       await setStock({ variantId: made.id, stock: v.stock ?? 0, reason: "initial", note: "Opening count", adminUserId }, tx);
       continue;
     }
-    const was = current.find((c) => c.id === v.id);
-    if (!was) throw new UserError("One of the options no longer exists. Reload the page and try again.");
+    if (!current.some((c) => c.id === v.id)) throw new UserError("One of the options no longer exists. Reload the page and try again.");
     await tx.update(variants).set(row).where(eq(variants.id, v.id));
-    if (v.stock === null) continue;
-    if (was.stock !== v.stockWas) throw new UserError(`The count for ${v.sku} changed to ${was.stock} while this page was open. Check your number, then save again.`);
-    await setStock({ variantId: v.id, stock: v.stock, reason: "count", adminUserId }, tx);
+    if (v.stock !== null) await setStock({ variantId: v.id, stock: v.stock, reason: "count", adminUserId }, tx);
   }
   return { id, removedPhotos: before.filter((url) => !urls.includes(url)) };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useUnsaved } from "./leave-guard";
 import { Button } from "@/components/ui/button";
 import { CheckIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/providers";
@@ -34,9 +35,10 @@ export function useSaved<T>(initial: T, action: (value: T) => Promise<Done>) {
   const [base, setBase] = useState(initial);
   const [state, setState] = useState<{ saved?: boolean; error?: string }>({});
   const [busy, start] = useTransition();
+  const dirty = JSON.stringify(value) !== JSON.stringify(base);
+  useUnsaved(dirty);
   return {
-    value, busy, ...state,
-    dirty: JSON.stringify(value) !== JSON.stringify(base),
+    value, busy, ...state, dirty,
     set: (next: T) => { setValue(next); setState({}); },
     save: () => start(async () => {
       const r = await attempt(() => action(value));

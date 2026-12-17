@@ -11,9 +11,18 @@ export const getMyCart = cache(async () => {
   return id ? getCart(id) : null;
 });
 
-/** Server actions only: finds the visitor's cart ID, or null. */
+const OPTIONS = {
+  httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 60,
+  secure: process.env.NODE_ENV === "production" && !process.env.ALLOW_HTTP,
+} as const;
+
+/** Server actions only: finds the visitor's cart ID, or null. Each use keeps the cart for another 60 days. */
 export async function myCartId() {
-  return findCartId((await cookies()).get(COOKIE)?.value);
+  const jar = await cookies();
+  const token = jar.get(COOKIE)?.value;
+  const id = await findCartId(token);
+  if (id && token) jar.set(COOKIE, token, OPTIONS);
+  return id;
 }
 
 /** Server actions only: finds or starts the visitor's cart. */
@@ -21,8 +30,6 @@ export async function ensureMyCartId() {
   const existing = await myCartId();
   if (existing) return existing;
   const { id, token } = await createCart();
-  (await cookies()).set(COOKIE, token, {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" && !process.env.ALLOW_HTTP, path: "/", maxAge: 60 * 60 * 24 * 60,
-  });
+  (await cookies()).set(COOKIE, token, OPTIONS);
   return id;
 }

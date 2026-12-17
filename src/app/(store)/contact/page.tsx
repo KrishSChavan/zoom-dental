@@ -23,7 +23,7 @@ export default async function ContactPage() {
             <a className="inline-flex min-h-11 items-center text-base tracking-normal text-blue underline underline-offset-4" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`} target="_blank" rel="noreferrer">Get directions</a>
           </dd>
         </div>
-        <div className={row}><dt className="text-muted">Hours</dt><dd className={big}>{c.hours}</dd></div>
+        <div className={row}><dt className="text-muted">Hours</dt><dd className={big}>{c.hours.replace(/(\d) ?([AP]M)\b/gi, "$1\u00a0$2")}</dd></div>
       </dl>
       <div className="border-t border-line pt-8 sm:pl-50">
         <p className="mb-5 text-lg">Want to see a machine run? We bring it to your office.</p>

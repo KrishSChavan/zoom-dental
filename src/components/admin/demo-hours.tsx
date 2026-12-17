@@ -10,6 +10,7 @@ import { CloseIcon } from "@/components/ui/icons";
 import type { Content } from "@/lib/content-schema";
 import { plural } from "@/lib/format";
 import { type Day, formatDay, formatMinutes } from "@/lib/time";
+import { useUnsaved } from "./leave-guard";
 import { SaveRow, useRun, useSaved } from "./save";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -106,6 +107,7 @@ export function BlockedDays({ blocks, booked, today }: { blocks: { day: Day; rea
   const { run, busy } = useRun();
   const [day, setDay] = useState("");
   const [reason, setReason] = useState("");
+  useUnsaved(day !== "" || reason !== "");
   const demos = booked[day] ?? 0;
   return (
     <>

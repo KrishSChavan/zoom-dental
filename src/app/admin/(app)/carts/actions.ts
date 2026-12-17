@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { adminAction } from "@/lib/auth";
-import { addToCart, deleteCart, setCartQuantity } from "@/lib/cart";
+import { addToCart, deleteCart, restoreCartQuantity, setCartQuantity } from "@/lib/cart";
 import { UserError } from "@/lib/result";
 
 const rowId = z.int32().positive();
@@ -16,6 +16,14 @@ const whole = (n: unknown) => {
 export async function setCartItem(cartId: number, variantId: number, quantity: number) {
   return adminAction(async () => {
     await setCartQuantity(rowId.parse(cartId), rowId.parse(variantId), whole(quantity));
+    revalidatePath("/", "layout");
+  });
+}
+
+/** For Undo only: restores the line exactly, even if it is now over stock or no longer sold. */
+export async function restoreCartItem(cartId: number, variantId: number, quantity: number) {
+  return adminAction(async () => {
+    await restoreCartQuantity(rowId.parse(cartId), rowId.parse(variantId), z.int().min(0).max(999).parse(quantity));
     revalidatePath("/", "layout");
   });
 }

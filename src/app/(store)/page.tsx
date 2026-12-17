@@ -14,15 +14,20 @@ export default async function Home() {
   const [categories, supplies, shown, heroList] = await Promise.all([
     getCategories("equipment"), getConsumables(), getProductsByIds(featured.productIds), getProductsByIds(hero.productId ? [hero.productId] : []),
   ]);
-  const star = heroList[0];
+  // Something switched to Supplies since it was chosen does not belong in these spots.
+  const star = heroList.find((p) => p.type === "equipment");
+  const machines = shown.filter((p) => p.type === "equipment");
   const picks = [...supplies].sort((a, b) => Number(b.inStock) - Number(a.inStock)).slice(0, 4);
 
   return (
     <>
       <section className="relative overflow-clip pb-20">
+        {/* Fades the disc out above the section edge instead of cutting it off. */}
         {/* One disc behind both the headline and the carousel, so the glass has something to bend. */}
-        <div className="absolute top-[23rem] -right-[45vw] w-[170vw] sm:-right-[30vw] sm:w-[120vw] lg:top-[7rem] lg:-right-[18vw] lg:w-[84vw] 2xl:top-[4rem]" aria-hidden="true">
-          <MilledDisc className="spin-slow w-full" />
+        <div className="pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,black_calc(100%-10rem),transparent)]" aria-hidden="true">
+          <div className="absolute top-[calc(100%-34rem)] -right-[45vw] w-[170vw] sm:top-[30rem] sm:-right-[30vw] sm:w-[120vw] lg:top-[7rem] lg:-right-[18vw] lg:w-[84vw] 2xl:top-[4rem]">
+            <MilledDisc className="spin-slow w-full" />
+          </div>
         </div>
         <div className="wrap relative grid items-center gap-6 pt-14 pb-20 sm:pt-20 lg:min-h-[35rem] lg:grid-cols-[1.15fr_1fr]">
           <div>
@@ -39,10 +44,10 @@ export default async function Home() {
             </Link>
           )}
         </div>
-        {shown.length > 0 && (
+        {machines.length > 0 && (
           <div className="relative">
             <Carousel label={featured.heading} heading={<h2 className="text-title">{featured.heading}</h2>} itemClassName="w-[min(21rem,80vw)]">
-              {shown.map((p) => <EquipmentCard key={p.id} product={p} />)}
+              {machines.map((p) => <EquipmentCard key={p.id} product={p} />)}
             </Carousel>
           </div>
         )}

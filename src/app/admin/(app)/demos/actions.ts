@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { demoBookings, demoStatus } from "@/db/schema";
 import { adminAction } from "@/lib/auth";
-import { type DemoStatus, rescheduleBooking, setBookingStatus } from "@/lib/bookings";
+import { type DemoStatus, restoreBookingTime, rescheduleBooking, setBookingStatus } from "@/lib/bookings";
 import { UserError } from "@/lib/result";
 
 const rowId = z.int32().positive();
@@ -22,7 +22,17 @@ export async function moveDemo(id: number, startsAt: string) {
   return adminAction(async () => {
     const time = z.iso.datetime().safeParse(startsAt);
     if (!time.success) throw new UserError("Choose a time.");
-    await rescheduleBooking(rowId.parse(id), time.data);
+    const was = await rescheduleBooking(rowId.parse(id), time.data);
+    revalidatePath("/", "layout");
+    return was;
+  });
+}
+
+/** For Undo only: puts the demo back at its old time and length, even if that time is no longer open. */
+export async function restoreDemoTime(id: number, startsAt: string, endsAt: string) {
+  return adminAction(async () => {
+    const at = z.iso.datetime().parse(startsAt), until = z.iso.datetime().parse(endsAt);
+    await restoreBookingTime(rowId.parse(id), new Date(at), new Date(until));
     revalidatePath("/", "layout");
   });
 }

@@ -17,6 +17,7 @@ export function Carousel({ label, heading, children, itemClassName }: { label: s
   const still = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [limit, setLimit] = useState(0); // furthest left the track can go, as a positive number
+  const [measured, setMeasured] = useState(false);
   const [step, setStep] = useState(1);
 
   useEffect(() => {
@@ -27,6 +28,7 @@ export function Carousel({ label, heading, children, itemClassName }: { label: s
       const style = getComputedStyle(view.current);
       const inner = view.current.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       setLimit(Math.max(0, items.length * (first.offsetWidth + GAP) - GAP - inner));
+      setMeasured(true);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -55,10 +57,10 @@ export function Carousel({ label, heading, children, itemClassName }: { label: s
     }}>
       <div className="wrap mb-6 flex items-end justify-between gap-6">
         <div>{heading}</div>
-        {limit > 0 && (
+        {items.length > 1 && (measured ? limit > 0 : true) && (
           <div className="flex shrink-0 gap-2">
             <button type="button" className={arrow} disabled={at === 0} onClick={() => go(at - 1)} aria-label="Previous"><ArrowLeft /></button>
-            <button type="button" className={arrow} disabled={at >= last} onClick={() => go(at + 1)} aria-label="Next"><ArrowRight /></button>
+            <button type="button" className={arrow} disabled={measured && at >= last} onClick={() => go(at + 1)} aria-label="Next"><ArrowRight /></button>
           </div>
         )}
       </div>

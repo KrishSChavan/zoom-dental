@@ -11,6 +11,8 @@ export function Dialog({ open, onClose, title, children, footer, side, className
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  // Close on a click outside only if it also started outside, so selecting text never closes it.
+  const downOutside = useRef(false);
   useEffect(() => {
     const d = ref.current;
     if (open && !d?.open) d?.showModal();
@@ -19,7 +21,8 @@ export function Dialog({ open, onClose, title, children, footer, side, className
   return (
     <dialog
       ref={ref} aria-labelledby={id} onClose={onClose}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onPointerDown={(e) => { downOutside.current = e.target === e.currentTarget; }}
+      onClick={(e) => { if (downOutside.current && e.target === e.currentTarget) onClose(); }}
       className={cx("sheet p-0", side === "right"
         ? "sheet-right glass glass-dense w-[min(27rem,100vw)]"
         : "w-[min(32rem,calc(100vw-2rem))] rounded-2xl bg-white shadow-float", className)}

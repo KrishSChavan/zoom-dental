@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,6 +10,10 @@ import { hashPassword, verifyPassword } from "./password";
 import { type Result, UserError } from "./result";
 
 const COOKIE = "zd_admin";
+/** Marks a browser that has signed in before. Stops working when the password changes. */
+const DEVICE = "zd_device";
+const deviceMark = (email: string, passwordHash: string) => createHmac("sha256", passwordHash).update(email).digest("base64url");
+const sameMark = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const DAYS = 14;
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -48,30 +52,34 @@ export async function adminAction<T = undefined>(work: (admin: Admin) => Promise
 }
 
 // Slows password guessing. In memory, so it resets on restart and is per server.
+// Browsers that signed in before keep their own count, so a stranger guessing cannot lock the owner out.
 const attempts = new Map<string, { count: number; until: number }>();
 let decoyHash: Promise<string> | undefined;
 
 export async function signIn(emailRaw: string, password: string): Promise<Result> {
   const email = emailRaw.trim().toLowerCase();
   const now = Date.now();
-  for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
-  const seen = attempts.get(email);
-  if (seen && seen.count >= 8) return { ok: false, error: "Too many tries. Wait 15 minutes, then try again." };
-  attempts.set(email, { count: (seen?.count ?? 0) + 1, until: now + 15 * 60_000 });
-
+  const jar = await cookies();
   const [user] = await db.select().from(adminUsers).where(eq(adminUsers.email, email));
+  const mark = jar.get(DEVICE)?.value;
+  const key = user && mark && sameMark(mark, deviceMark(email, user.passwordHash)) ? `known:${email}` : email;
+  for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
+  const seen = attempts.get(key);
+  if (seen && seen.count >= 8) return { ok: false, error: "Too many tries. Wait 15 minutes, then try again." };
+  attempts.set(key, { count: (seen?.count ?? 0) + 1, until: now + 15 * 60_000 });
+
   // Do the same work for unknown emails so response time does not reveal them.
   const valid = await verifyPassword(password, user?.passwordHash ?? (await (decoyHash ??= hashPassword("decoy"))));
   if (!user || !valid) return { ok: false, error: "That email and password do not match." };
 
-  attempts.delete(email);
+  attempts.delete(key);
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now + DAYS * 86_400_000);
   await db.delete(adminSessions).where(lt(adminSessions.expiresAt, new Date()));
   await db.insert(adminSessions).values({ tokenHash: hashToken(token), userId: user.id, expiresAt });
-  (await cookies()).set(COOKIE, token, {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" && !process.env.ALLOW_HTTP, path: "/", expires: expiresAt,
-  });
+  const secure = process.env.NODE_ENV === "production" && !process.env.ALLOW_HTTP;
+  jar.set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure, path: "/", expires: expiresAt });
+  jar.set(DEVICE, deviceMark(email, user.passwordHash), { httpOnly: true, sameSite: "lax", secure, path: "/admin", maxAge: 60 * 60 * 24 * 365 });
   return { ok: true };
 }
 

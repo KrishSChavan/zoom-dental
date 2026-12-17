@@ -9,6 +9,7 @@ import { cx } from "@/components/ui/cx";
 import { Confirm } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { ArrowLeft, ArrowRight, CloseIcon } from "@/components/ui/icons";
+import { focusSoon } from "./product-options";
 
 const MAX = 8;
 type Images = ProductDraft["images"];
@@ -17,6 +18,8 @@ export function ProductPhotos({ name, images, art, onImages, onArt }: {
   name: string; images: Images; art: ProductDraft["art"]; onImages: (change: (images: Images) => Images) => void; onArt: (art: ProductDraft["art"]) => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [uploading, setUploading] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -45,11 +48,11 @@ export function ProductPhotos({ name, images, art, onImages, onArt }: {
   return (
     <>
       {images.length > 0 && (
-        <ul className="mb-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        <ul ref={list} className="mb-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
           {images.map((image, i) => (
             <li key={image.url}>
               <div className="aspect-[4/3] rounded-lg bg-tint/60 p-4"><ProductPicture product={{ name: "", art, images: [image] }} className="size-full" /></div>
-              <div className="my-1 flex items-center">
+              <div className="my-1 flex items-center" data-photo>
                 <span className="mr-auto text-sm text-muted">{i === 0 ? "Main photo" : `Photo ${i + 1}`}</span>
                 <button type="button" className={iconButton} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Move photo ${i + 1} earlier`}><ArrowLeft /></button>
                 <button type="button" className={iconButton} disabled={i === images.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move photo ${i + 1} later`}><ArrowRight /></button>
@@ -62,7 +65,7 @@ export function ProductPhotos({ name, images, art, onImages, onArt }: {
         </ul>
       )}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <Button variant="secondary" busy={uploading} disabled={images.length >= MAX} onClick={() => picker.current?.click()}>{uploading ? "Adding photos" : "Add photos"}</Button>
+        <Button ref={addButton} variant="secondary" busy={uploading} disabled={images.length >= MAX} onClick={() => picker.current?.click()}>{uploading ? "Adding photos" : "Add photos"}</Button>
         <p className="text-sm text-muted">JPEG, PNG or WebP, up to 5 MB each and {MAX} in total.</p>
       </div>
       <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden aria-label="Photos to add"
@@ -83,7 +86,16 @@ export function ProductPhotos({ name, images, art, onImages, onArt }: {
         </fieldset>
       )}
       <Confirm open={removing !== null} onClose={() => setRemoving(null)} title="Remove this photo?" body="It comes off the site when you save the product." action="Remove photo"
-        onConfirm={() => { onImages((now) => now.filter((x) => x.url !== removing)); setRemoving(null); }} />
+        onConfirm={() => {
+          const at = images.findIndex((x) => x.url === removing);
+          onImages((now) => now.filter((x) => x.url !== removing));
+          setRemoving(null);
+          // The next photo's remove button, or Add photos when none are left.
+          focusSoon(() => {
+            const left = list.current?.querySelectorAll("[data-photo]") ?? [];
+            return left.length ? left[Math.min(at, left.length - 1)].querySelector("button:last-of-type") : addButton.current;
+          });
+        }} />
     </>
   );
 }

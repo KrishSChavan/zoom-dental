@@ -47,7 +47,7 @@
 @utility input {
   width: 100%;
   min-height: 2.75rem;
-  border: 1px solid #aab5bd;
+  border: 1px solid #7f8c95;
   border-radius: 8px;
   background: white;
   padding: 0.55rem 0.8rem;
@@ -55,6 +55,7 @@
   &:hover { border-color: var(--color-muted); }
   &:focus { outline: 2px solid var(--color-blue); outline-offset: -1px; border-color: var(--color-blue); }
   &[aria-invalid="true"] { border-color: var(--color-bad); }
+  &::placeholder { color: var(--color-muted); opacity: 1; }
   &:disabled { background: var(--color-paper); color: var(--color-muted); }
 }
 

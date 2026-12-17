@@ -10,7 +10,7 @@ export default async function Inventory() {
   await requireAdmin();
   return (
     <>
-      <PageHead title="Inventory" hint="Type a new count over the old one. When a delivery comes in, choose Add stock and enter how many arrived." />
+      <PageHead title="Inventory" hint="Type a new count over the old one. When a delivery comes in, choose Add stock and enter how many arrived. Counts save when you press Enter or click away." />
       <InventoryTable rows={await listInventory()} />
     </>
   );

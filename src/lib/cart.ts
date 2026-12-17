@@ -9,7 +9,9 @@ import { UserError } from "./result";
 
 export type CartLine = {
   variantId: number; name: string; option: string; sku: string; href: string;
-  art: string; image: string | null; unitCents: number; quantity: number; lineCents: number; stock: number;
+  art: string; image: string | null; quantity: number; stock: number;
+  /** Null for shoppers when the item is no longer sold online, since its price may be private. */
+  unitCents: number | null; lineCents: number | null;
   /** Set when the line can no longer be bought as it stands. */
   problem: string | null;
 };
@@ -32,7 +34,7 @@ export async function createCart() {
   return { id: c.id, token };
 }
 
-export async function getCart(cartId: number): Promise<CartView | null> {
+export async function getCart(cartId: number, { forAdmin = false } = {}): Promise<CartView | null> {
   const [cart] = await db.select().from(carts).where(eq(carts.id, cartId));
   if (!cart) return null;
   const rows = await db
@@ -56,13 +58,14 @@ export async function getCart(cartId: number): Promise<CartView | null> {
       variantId: v.id, name: p.name, option: optionLabel(v.options, p.optionNames), sku: v.sku,
       href: `/${p.type === "equipment" ? "equipment" : "shop"}/${p.slug}`, art: p.art,
       image: imgs.find((x) => x.productId === p.id)?.url ?? null,
-      unitCents: v.priceCents, quantity: i.quantity, lineCents: v.priceCents * i.quantity, stock: v.stock, problem,
+      quantity: i.quantity, problem,
+      ...(gone && !forAdmin ? { unitCents: null, lineCents: null, stock: 0 } : { unitCents: v.priceCents, lineCents: v.priceCents * i.quantity, stock: v.stock }),
     };
   });
   return {
     id: cart.id, lines, fulfillment: cart.fulfillment, updatedAt: cart.updatedAt,
     count: lines.reduce((n, l) => n + l.quantity, 0),
-    subtotalCents: lines.reduce((n, l) => n + l.lineCents, 0),
+    subtotalCents: lines.reduce((n, l) => n + (l.problem ? 0 : l.lineCents ?? 0), 0),
     hasProblem: lines.some((l) => l.problem),
   };
 }
@@ -72,7 +75,7 @@ function checkQuantity(q: number, min: number) {
 }
 
 /** Sets a line to an exact quantity (0 removes it), or adds to what is there. */
-async function write(cartId: number, variantId: number, next: (current: number) => number) {
+async function write(cartId: number, variantId: number, next: (current: number) => number, restore = false) {
   return db.transaction(async (tx) => {
     // Locking the cart makes two quick clicks add up instead of overwriting each other.
     const [cart] = await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, cartId)).for("update");
@@ -84,6 +87,9 @@ async function write(cartId: number, variantId: number, next: (current: number) 
 
     if (quantity === 0) {
       await tx.delete(cartItems).where(line);
+    } else if (restore) {
+      await tx.insert(cartItems).values({ cartId, variantId, quantity })
+        .onConflictDoUpdate({ target: [cartItems.cartId, cartItems.variantId], set: { quantity } });
     } else {
       const [row] = await tx.select({ v: variants, p: products }).from(variants)
         .innerJoin(products, eq(products.id, variants.productId)).where(eq(variants.id, variantId));
@@ -105,6 +111,9 @@ export function addToCart(cartId: number, variantId: number, quantity: number) {
   return write(cartId, variantId, (n) => n + quantity);
 }
 export const setCartQuantity = (cartId: number, variantId: number, quantity: number) => write(cartId, variantId, () => quantity);
+
+/** Admin undo: puts a line back exactly as it was, even if it can no longer be bought. getCart flags it. */
+export const restoreCartQuantity = (cartId: number, variantId: number, quantity: number) => write(cartId, variantId, () => quantity, true);
 
 export async function setFulfillment(cartId: number, fulfillment: "pickup" | "ship") {
   await db.update(carts).set({ fulfillment, updatedAt: new Date() }).where(eq(carts.id, cartId));

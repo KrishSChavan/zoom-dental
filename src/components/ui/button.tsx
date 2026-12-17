@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { cx } from "./cx";
 
@@ -14,10 +16,12 @@ const classes = (v: keyof typeof look, s: keyof typeof size, extra?: string) => 
   look[v], size[s], extra,
 );
 
-export function Button({ variant = "primary", size: s = "md", busy, className, children, disabled, type = "button", ...rest }:
+export function Button({ variant = "primary", size: s = "md", busy, className, children, disabled, type = "button", onClick, ...rest }:
   React.ComponentProps<"button"> & Look & { busy?: boolean }) {
   return (
-    <button type={type} disabled={disabled || busy} aria-busy={busy} className={classes(variant, s, className)} {...rest}>
+    // While busy the button stays focusable (aria-disabled, not disabled), so keyboard focus is not lost.
+    <button type={type} disabled={disabled} aria-disabled={busy || undefined} aria-busy={busy} className={classes(variant, s, cx(busy && "opacity-60", className))}
+      onClick={(e) => { if (busy) e.preventDefault(); else onClick?.(e); }} {...rest}>
       {children}
     </button>
   );

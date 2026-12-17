@@ -21,18 +21,19 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import * as schema from "../src/db/schema";
-import { seed } from "../src/db/seed";
+import { seed, seedBasics } from "../src/db/seed";
 
 const args = process.argv.slice(2);
 const mode = args.find((a) => !a.startsWith("--")) ?? "dev";
 const reset = args.includes("--reset");
 
-if (!existsSync(".env.local")) {
+// On a host, settings come from its environment instead of .env.local.
+if (!existsSync(".env.local") && !process.env.DATABASE_URL) {
   const password = randomBytes(9).toString("base64url");
   writeFileSync(".env.local", readFileSync(".env.example", "utf8").replace(/^ADMIN_PASSWORD=$/m, `ADMIN_PASSWORD=${password}`), { mode: 0o600 });
   console.log("Created .env.local. Your admin email and password are in it.");
 }
-loadEnvFile(".env.local"); // values already set in the shell win
+if (existsSync(".env.local")) loadEnvFile(".env.local"); // values already set in the shell win
 
 const url = new URL(process.env.DATABASE_URL!);
 const isLocal = url.hostname === "127.0.0.1" && url.port !== "5432";
@@ -63,11 +64,13 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
 const db = drizzle(pool, { schema, casing: "snake_case" });
 await migrate(db, { migrationsFolder: "drizzle" });
 const [{ n }] = await db.select({ n: count() }).from(schema.adminUsers);
-if (isLocal && n === 0) {
+if (n === 0) {
   const { ADMIN_EMAIL: email, ADMIN_PASSWORD: password } = process.env;
-  if (!email || !password) throw new Error("Set ADMIN_EMAIL and ADMIN_PASSWORD in .env.local.");
-  await seed(db, { email, password });
-  console.log("Added sample data.");
+  if (!email || !password) throw new Error("Set ADMIN_EMAIL and ADMIN_PASSWORD to create the owner login.");
+  // Sample products and orders only ever go into the local database.
+  if (isLocal) await seed(db, { email, password });
+  else await seedBasics(db, { email, password });
+  console.log(isLocal ? "Added sample data." : "Created the owner login and categories.");
 }
 await pool.end();
 
@@ -86,7 +89,7 @@ if (mode === "db") {
 } else {
   const port = process.env.PORT ?? "3000";
   const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", mode, "-p", port], {
-    stdio: "inherit", env: { ...process.env, ALLOW_HTTP: "1" },
+    stdio: "inherit", env: { ...process.env, ...(isLocal && { ALLOW_HTTP: "1" }) }, // local runs are plain http
   });
   child.on("exit", (code) => stop(code ?? 0));
   for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => child.kill(sig));

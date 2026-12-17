@@ -50,7 +50,7 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
       <PageHead title={`Order ${o.number}`} back={{ href: "/admin/orders", label: "orders" }}
         hint={`${o.isSample ? "Sample order. " : ""}Placed ${formatLongDate(o.placedAt)}.`} />
       {!open && <p className="mb-6 text-lg text-bad">This order was cancelled.</p>}
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className="grid items-start gap-6 xl:grid-cols-[1fr_20rem]">
         <div className="grid gap-6">
           <div className="grid gap-6 md:grid-cols-2">
             <Panel title="Payment" action={<Status value={o.paymentStatus} />}>

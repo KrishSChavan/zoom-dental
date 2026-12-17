@@ -5,16 +5,18 @@ import { addDays, miamiDay, miamiToDate, weekdayOf } from "../lib/time";
 import * as s from "./schema";
 
 /**
- * Sample data so every screen has something in it. All names, prices, people and
+ * Sample data so every screen has something in it, for local use only. All names, prices, people and
  * orders are invented. The real catalog is imported in a later phase.
  */
-export async function seed(db: NodePgDatabase<typeof s>, admin: { email: string; password: string }) {
-  await db.transaction(async (tx) => {
+type Db = NodePgDatabase<typeof s>;
+
+/** What every site needs, including a live one: the owner's login and the categories. */
+export async function seedBasics(db: Db, admin: { email: string; password: string }) {
+  return db.transaction(async (tx) => {
     await tx.insert(s.adminUsers).values({
       email: admin.email.trim().toLowerCase(), name: "Owner", passwordHash: await hashPassword(admin.password),
     });
-
-    const cats = await tx.insert(s.categories).values([
+    return tx.insert(s.categories).values([
       { slug: "scanners", name: "Scanners", type: "equipment" as const, sort: 1, blurb: "Intraoral and desktop scanners for chairside and lab impressions." },
       { slug: "mills", name: "Mills", type: "equipment" as const, sort: 2, blurb: "Wet, dry and combined milling for zirconia, glass ceramic and titanium." },
       { slug: "3d-printers", name: "3D printers", type: "equipment" as const, sort: 3, blurb: "Resin printers for models, guides, splints and temporaries." },
@@ -25,6 +27,12 @@ export async function seed(db: NodePgDatabase<typeof s>, admin: { email: string;
       { slug: "burs", name: "Burs and tools", type: "consumable" as const, sort: 4, blurb: "Milling burs and replacement parts." },
       { slug: "finishing", name: "Finishing", type: "consumable" as const, sort: 5, blurb: "Stain, glaze and polish." },
     ]).returning();
+  });
+}
+
+export async function seed(db: Db, admin: { email: string; password: string }) {
+  const cats = await seedBasics(db, admin);
+  await db.transaction(async (tx) => {
     const cat = (slug: string) => cats.find((c) => c.slug === slug)!;
 
     const brandRows = await tx.insert(s.brands).values([

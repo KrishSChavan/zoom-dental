@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { products, variants } from "@/db/schema";
-import { loadProduct, saveProduct } from "@/lib/admin-products";
+import { loadProduct, saveProduct, touched } from "@/lib/admin-products";
 import { adminAction } from "@/lib/auth";
 import { UserError } from "@/lib/result";
 import { saveUpload } from "@/lib/uploads";
@@ -36,7 +36,7 @@ export async function uploadPhoto(form: FormData) {
 
 export async function setVisible(productId: number, visible: boolean) {
   return adminAction(async () => {
-    await db.update(products).set({ visible: check(z.boolean(), visible) }).where(eq(products.id, check(id, productId)));
+    await db.update(products).set({ visible: check(z.boolean(), visible), updatedAt: touched }).where(eq(products.id, check(id, productId)));
     revalidatePath("/", "layout");
   });
 }
@@ -44,7 +44,11 @@ export async function setVisible(productId: number, visible: boolean) {
 export async function setPrice(variantId: number, cents: number) {
   return adminAction(async () => {
     const priceCents = check(z.number().int().min(0).max(999_999_999), cents);
-    await db.update(variants).set({ priceCents }).where(eq(variants.id, check(id, variantId)));
+    await db.transaction(async (tx) => {
+      const [v] = await tx.update(variants).set({ priceCents }).where(eq(variants.id, check(id, variantId))).returning({ productId: variants.productId });
+      if (!v) throw new UserError("That item no longer exists.");
+      await tx.update(products).set({ updatedAt: touched }).where(eq(products.id, v.productId));
+    });
     revalidatePath("/", "layout");
   });
 }

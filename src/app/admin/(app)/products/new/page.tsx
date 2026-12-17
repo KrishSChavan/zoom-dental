@@ -12,7 +12,7 @@ export default async function NewProduct() {
     <>
       <PageHead back={{ href: "/admin/products", label: "products" }} title="Add product" hint="A name, a category, a SKU and a price are enough to start. The rest can wait." />
       <ProductForm choices={await formChoices()} counts={{}} initial={{
-        id: null, name: "", type: "consumable", categoryId: null, brand: "", tagline: "", description: "", art: "box", highlights: "", specs: [], images: [], optionNames: [],
+        id: null, updatedAt: null, name: "", type: "consumable", categoryId: null, brand: "", tagline: "", description: "", art: "box", highlights: "", specs: [], images: [], optionNames: [],
         showPrice: false, buyOnline: false, visible: true,
         variants: [{ key: "first", id: null, values: [], sku: "", price: "", stock: "0", stockWas: null, lowStockAt: "5", weight: "", length: "", width: "", height: "", active: true }],
       }} />

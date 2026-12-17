@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type DraftVariant, draftLabel, type ProductDraft } from "@/app/admin/(app)/products/schema";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -10,6 +10,8 @@ import { plural } from "@/lib/format";
 import { Choice } from "./product-choice";
 
 export type OptionsView = "price" | "size";
+/** Focuses what `find` returns once React has drawn the change, such as the next row after one is removed. */
+export const focusSoon = (find: () => Element | null | undefined) => requestAnimationFrame(() => (find() as HTMLElement | null | undefined)?.focus());
 type Update = (change: (draft: ProductDraft) => ProductDraft) => void;
 
 const same = (a: string[], b: string[]) => a.every((x, i) => x === b[i]);
@@ -51,17 +53,24 @@ export function ProductOptions({ draft: d, counts, errors, update, view, onView 
   draft: ProductDraft; counts: Record<number, number>; errors: Record<string, string>; update: Update; view: OptionsView; onView: (view: OptionsView) => void;
 }) {
   const missing = missingCombos(d);
+  const box = useRef<HTMLDivElement>(null);
   return (
     <>
-      <div className="grid gap-5 p-5">
+      <div ref={box} className="grid gap-5 p-5">
         {d.optionNames.map((name, k) => (
           <OptionEditor key={k} name={name} values={valuesOf(d.variants, k)} error={errors[`optionNames.${k}`]}
             onName={(text) => update((x) => ({ ...x, optionNames: x.optionNames.map((n, i) => (i === k ? text : n)) }))}
-            onRemove={() => update((x) => {
+            onRemove={() => {
+              focusSoon(() => {
+                const names = box.current?.querySelectorAll("[data-option-name]");
+                return names?.length ? names[Math.min(k, names.length - 1)] : box.current?.querySelector("[data-add-option]");
+              });
+              update((x) => {
               const variants = x.variants.map((v) => ({ ...v, values: v.values.filter((_, i) => i !== k) }));
               const isRepeat = (v: DraftVariant, i: number) => v.active && variants.findIndex((o) => o.active && same(o.values, v.values)) !== i;
               return { ...x, optionNames: x.optionNames.filter((_, i) => i !== k), variants: takeDown(variants, isRepeat) };
-            })}
+              });
+            }}
             onAdd={(value) => update((x) => {
               const on = x.variants.filter((v) => v.active);
               const withValue = (v: DraftVariant) => v.values.map((old, i) => (i === k ? value : old));
@@ -80,7 +89,7 @@ export function ProductOptions({ draft: d, counts, errors, update, view, onView 
         ))}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           {d.optionNames.length < 3 && (
-            <Button variant="secondary" onClick={() => update((x) => ({ ...x, optionNames: [...x.optionNames, ""], variants: x.variants.map((v) => ({ ...v, values: [...v.values, ""] })) }))}>
+            <Button variant="secondary" data-add-option onClick={() => update((x) => ({ ...x, optionNames: [...x.optionNames, ""], variants: x.variants.map((v) => ({ ...v, values: [...v.values, ""] })) }))}>
               {d.optionNames.length ? "Add another option" : "Add an option"}
             </Button>
           )}
@@ -105,6 +114,7 @@ function OptionEditor({ name, values, error, onName, onRemove, onAdd, onRename, 
 }) {
   const [fresh, setFresh] = useState("");
   const [problem, setProblem] = useState("");
+  const freshInput = useRef<HTMLInputElement>(null);
   const what = name || "option";
   const add = () => {
     const value = fresh.trim();
@@ -117,7 +127,7 @@ function OptionEditor({ name, values, error, onName, onRemove, onAdd, onRename, 
   return (
     <div className="grid gap-x-6 gap-y-4 border-b border-line pb-5 md:grid-cols-[13rem_minmax(0,1fr)]">
       <div>
-        <Field label="Option name" placeholder="Shade" maxLength={30} value={name} error={error} onChange={(e) => onName(e.target.value)} />
+        <Field label="Option name" data-option-name placeholder="Shade" maxLength={30} value={name} error={error} onChange={(e) => onName(e.target.value)} />
         <button type="button" onClick={onRemove} className="min-h-11 text-sm text-muted underline-offset-4 hover:text-bad hover:underline">Remove this option</button>
       </div>
       <div>
@@ -135,13 +145,15 @@ function OptionEditor({ name, values, error, onName, onRemove, onAdd, onRename, 
                   e.target.value = value;
                   setProblem(to ? `${to} is already there.` : "A choice needs a name. Use the cross to remove it.");
                 }} />
-              {values.length > 1 && <button type="button" onClick={() => onDrop(value)} aria-label={`Remove ${value}`} className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-muted hover:text-bad"><CloseIcon /></button>}
+              {values.length > 1 && <button type="button" onClick={() => { onDrop(value); freshInput.current?.focus(); }} aria-label={`Remove ${value}`} className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-muted hover:text-bad"><CloseIcon /></button>}
             </div>
           ))}
           <div className="flex gap-2">
-            <input className="input w-36" value={fresh} maxLength={60} placeholder="New choice" aria-label={`New choice for ${what}`} onChange={(e) => setFresh(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
-            <Button variant="secondary" onClick={add} disabled={!fresh.trim()}>Add</Button>
+            {/* A choice typed but not added would be lost on save, so leaving the box adds it too. */}
+            <input ref={freshInput} className="input w-36" value={fresh} maxLength={60} placeholder="New choice" aria-label={`New choice for ${what}`} onChange={(e) => setFresh(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} onBlur={add} />
+            {/* Stays enabled and keeps focus in the box, so adding on the way out never strands focus on a disabled button. */}
+            <Button variant="secondary" onMouseDown={(e) => e.preventDefault()} onClick={() => { add(); freshInput.current?.focus(); }}>Add</Button>
           </div>
         </div>
         <p role="alert" className="mt-1.5 text-sm text-bad empty:hidden">{problem}</p>
@@ -161,53 +173,61 @@ const FIELDS: Record<OptionsView, { key: TextField; label: string; mode: "text" 
     { key: "width", label: "Width (in)", mode: "decimal", all: true }, { key: "height", label: "Height (in)", mode: "decimal", all: true },
   ],
 };
-const PLAIN_COLUMNS: Record<OptionsView, string> = { price: "lg:grid-cols-[minmax(0,1fr)_9rem_8rem_8rem]", size: "lg:grid-cols-4" };
+const PLAIN_COLUMNS: Record<OptionsView, string> = { price: "xl:grid-cols-[minmax(0,1fr)_9rem_8rem_8rem]", size: "xl:grid-cols-4" };
 const COLUMNS: Record<OptionsView, string> = {
-  price: "lg:grid-cols-[minmax(7rem,1fr)_minmax(10rem,1.5fr)_8rem_6.5rem_6.5rem_4rem]",
-  size: "lg:grid-cols-[minmax(7rem,1fr)_repeat(4,minmax(6rem,1fr))_4rem]",
+  price: "xl:grid-cols-[minmax(7rem,1fr)_minmax(10rem,1.5fr)_8rem_6.5rem_6.5rem_4rem]",
+  size: "xl:grid-cols-[minmax(7rem,1fr)_repeat(4,minmax(6rem,1fr))_4rem]",
 };
 
 function VariantRows({ draft: d, counts, errors, update, view }: { draft: ProductDraft; counts: Record<number, number>; errors: Record<string, string>; update: Update; view: OptionsView }) {
   const fields = FIELDS[view];
   const many = d.variants.length > 1;
   const named = many || d.optionNames.length > 0;
-  const row = cx("grid grid-cols-2 gap-x-3 gap-y-3 border-t border-line px-5 py-4 lg:items-start lg:gap-x-4 lg:py-2.5", (named ? COLUMNS : PLAIN_COLUMNS)[view]);
+  const row = cx("grid grid-cols-2 gap-x-3 gap-y-3 border-t border-line px-5 py-4 xl:items-start xl:gap-x-4 xl:py-2.5", (named ? COLUMNS : PLAIN_COLUMNS)[view]);
+  const rows = useRef<HTMLDivElement>(null);
   const edit = (key: string, change: Partial<DraftVariant>) => update((x) => ({ ...x, variants: x.variants.map((v) => (v.key === key ? { ...v, ...change } : v)) }));
 
   return (
     <>
-      <div className={cx(row, "max-lg:hidden text-sm font-medium text-muted")} aria-hidden="true">
-        {named && <span>{d.optionNames.filter(Boolean).join(" / ") || "Version"}</span>}{fields.map((f) => <span key={f.key}>{f.label}</span>)}{many && <span>On sale</span>}
+      <div className={cx(row, "max-xl:hidden text-sm font-medium text-muted")} aria-hidden="true">
+        {named && <span>{d.optionNames.filter(Boolean).join(" / ") || "Version"}</span>}{fields.map((f) => <span key={f.key}>{f.label}</span>)}{many && <span>Visible</span>}
       </div>
       {d.variants.filter((v) => v.active).length > 1 && (
         <div className={cx(row, "bg-paper/60")}>
-          <p className="col-span-2 font-medium lg:col-span-1 lg:pt-2.5">Change all at once</p>
+          <p className="col-span-2 font-medium xl:col-span-1 xl:pt-2.5">Change all at once</p>
           {fields.map((f) => f.all ? (
-            <Field key={f.key} label={f.label} aria-label={`${f.label}, every option`} className="lg:[&_label]:sr-only" inputMode={f.mode} placeholder="All"
+            <Field key={f.key} label={f.label} aria-label={`${f.label}, every option`} className="xl:[&_label]:sr-only" inputMode={f.mode} placeholder="All"
               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
               onBlur={(e) => {
                 const value = e.target.value.trim();
                 e.target.value = "";
                 if (value) update((x) => ({ ...x, variants: x.variants.map((v) => (v.active ? { ...v, [f.key]: value } : v)) }));
               }} />
-          ) : <span key={f.key} className="max-lg:hidden" />)}
+          ) : <span key={f.key} className="max-xl:hidden" />)}
         </div>
       )}
+      <div ref={rows}>
       {d.variants.map((v, i) => {
         const label = draftLabel(v) || (named ? "No choice yet" : "");
         const live = v.id ? String(counts[v.id] ?? 0) : "0";
         return (
           <div key={v.key} className={row} role="group" aria-label={label || "This product"}>
-            {named && <p className={cx("self-center font-medium lg:self-start lg:pt-2.5", !v.active && "text-muted")}>{label}{!v.active && <span className="block text-sm font-normal">Not on sale</span>}</p>}
+            {named && <p className={cx("self-center font-medium xl:self-start xl:pt-2.5", !v.active && "text-muted")}>{label}{!v.active && <span className="block text-sm font-normal">Hidden</span>}</p>}
             {many && (
-              <div className="flex min-h-11 items-center justify-end lg:order-last lg:justify-start">
-                {v.id ? <Switch hideLabel label={`${label} on sale`} checked={v.active} onChange={(active) => edit(v.key, { active })} />
+              <div className="flex min-h-11 items-center justify-end xl:order-last xl:justify-start">
+                {v.id ? <Switch hideLabel label={`${label} visible`} checked={v.active} onChange={(active) => edit(v.key, { active })} />
                   : <button type="button" className="-ml-2 grid size-11 place-items-center rounded-lg text-muted hover:text-bad" aria-label={`Remove ${label}`}
-                      onClick={() => update((x) => ({ ...x, variants: x.variants.filter((o) => o.key !== v.key) }))}><CloseIcon /></button>}
+                      onClick={() => {
+                        focusSoon(() => {
+                          const left = rows.current?.querySelectorAll("[role=group]") ?? [];
+                          return left[Math.min(i, left.length - 1)]?.querySelector("button, input");
+                        });
+                        update((x) => ({ ...x, variants: x.variants.filter((o) => o.key !== v.key) }));
+                      }}><CloseIcon /></button>}
               </div>
             )}
             {fields.map((f) => (
-              <Field key={f.key} label={f.label} className="lg:[&_label]:sr-only" inputClassName={f.key === "sku" ? undefined : "tabular-nums"} inputMode={f.mode} autoComplete="off"
+              <Field key={f.key} label={f.label} className="xl:[&_label]:sr-only" inputClassName={f.key === "sku" ? undefined : "tabular-nums"} inputMode={f.mode} autoComplete="off"
                 error={errors[`variants.${i}.${f.key}`]}
                 value={f.key === "stock" ? v.stock ?? live : v[f.key]!}
                 // Null keeps an untouched count untouched, even if an order changes it while this page is open.
@@ -216,6 +236,7 @@ function VariantRows({ draft: d, counts, errors, update, view }: { draft: Produc
           </div>
         );
       })}
+      </div>
     </>
   );
 }

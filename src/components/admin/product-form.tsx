@@ -2,17 +2,17 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { save } from "@/app/admin/(app)/products/actions";
 import { type ProductDraft, productSchema } from "@/app/admin/(app)/products/schema";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { Field, Select, Switch, TextArea } from "@/components/ui/field";
 import { CloseIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/providers";
 import { plural } from "@/lib/format";
 import { Panel } from "./parts";
-import { type OptionsView, ProductOptions } from "./product-options";
+import { focusSoon, type OptionsView, ProductOptions } from "./product-options";
+import { useUnsaved } from "./leave-guard";
 import { ProductPhotos } from "./product-photos";
 
 type Choices = { categories: { id: number; name: string; type: ProductDraft["type"] }[]; brands: string[] };
@@ -28,6 +28,7 @@ export function ProductForm({ initial, counts, choices }: { initial: ProductDraf
   const router = useRouter();
   const toast = useToast();
   const form = useRef<HTMLDivElement>(null);
+  const specList = useRef<HTMLUListElement>(null);
   const [saved, setSaved] = useState(initial);
   const [d, setDraft] = useState(initial);
   const [view, setView] = useState<OptionsView>("price");
@@ -40,7 +41,7 @@ export function ProductForm({ initial, counts, choices }: { initial: ProductDraf
   const problems = Object.values(errors);
   const update = (change: (draft: ProductDraft) => ProductDraft) => { setFailure(""); setDraft(change); };
   const set = (change: Partial<ProductDraft>) => update((x) => ({ ...x, ...change }));
-  const guard = useLeaveGuard(dirty);
+  useUnsaved(dirty);
 
   async function submit() {
     const draft = { ...d, variants: d.variants.map((v) => ({ ...v, stockWas: v.id ? counts[v.id] ?? null : null })) };
@@ -57,8 +58,9 @@ export function ProductForm({ initial, counts, choices }: { initial: ProductDraf
       return;
     }
     setBusy(true);
-    const r = await save(draft).catch(() => ({ ok: false as const, error: "That did not save. Check your connection and try again." }));
+    const r = await save(draft).catch(() => null);
     setBusy(false);
+    if (!r) return setFailure("That did not save. Check your connection and try again.");
     if (!r.ok) {
       setFailure(r.error);
       router.refresh(); // picks up counts that changed elsewhere
@@ -116,20 +118,26 @@ export function ProductForm({ initial, counts, choices }: { initial: ProductDraf
           <TextArea label="Highlights" hint="One per line. These show as a list on the product page." value={d.highlights} error={errors.highlights} onChange={(e) => set({ highlights: e.target.value })} />
           <h3 className="mt-7 font-medium">Specs</h3>
           <p className="text-sm text-muted">Facts people compare, such as Diameter and 98 mm.</p>
-          <ul className="mt-3 grid gap-3 sm:gap-2">
+          <ul ref={specList} className="mt-3 grid gap-3 sm:gap-2">
             {d.specs.map((s, i) => {
               const edit = (change: Partial<typeof s>) => set({ specs: d.specs.map((x, n) => (n === i ? { ...x, ...change } : x)) });
               return (
                 <li key={i} className="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2 sm:grid-cols-[14rem_minmax(0,1fr)_2.75rem]">
                   <Field label={`Spec ${i + 1} name`} hideLabel placeholder="Name" maxLength={60} value={s.label} onChange={(e) => edit({ label: e.target.value })} />
                   <Field label={`Spec ${i + 1} value`} hideLabel placeholder="Value" maxLength={200} className="max-sm:col-start-1 max-sm:row-start-2" value={s.value} onChange={(e) => edit({ value: e.target.value })} />
-                  <button type="button" onClick={() => set({ specs: d.specs.filter((_, n) => n !== i) })} aria-label={`Remove spec ${s.label || i + 1}`} className="grid size-11 place-items-center rounded-lg text-muted hover:text-bad"><CloseIcon /></button>
+                  <button type="button" onClick={() => {
+                    focusSoon(() => {
+                      const left = specList.current?.querySelectorAll("li") ?? [];
+                      return left.length ? left[Math.min(i, left.length - 1)].querySelector("button") : form.current?.querySelector("[data-add-spec]");
+                    });
+                    set({ specs: d.specs.filter((_, n) => n !== i) });
+                  }} aria-label={`Remove spec ${s.label || i + 1}`} className="grid size-11 place-items-center rounded-lg text-muted hover:text-bad"><CloseIcon /></button>
                 </li>
               );
             })}
           </ul>
           {errors.specs && <p role="alert" className="mt-2 text-bad">{errors.specs}</p>}
-          <Button variant="secondary" className="mt-3" onClick={() => set({ specs: [...d.specs, { label: "", value: "" }] })} disabled={d.specs.length >= 40}>Add a spec</Button>
+          <Button variant="secondary" className="mt-3" data-add-spec onClick={() => set({ specs: [...d.specs, { label: "", value: "" }] })} disabled={d.specs.length >= 40}>Add a spec</Button>
         </Panel>
 
         <Panel title="Selling">
@@ -161,57 +169,6 @@ export function ProductForm({ initial, counts, choices }: { initial: ProductDraf
         </AnimatePresence>
       </div>
 
-      <Dialog open={guard.asking} onClose={guard.stay} title="Leave without saving?" footer={
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button variant="danger" onClick={guard.leave}>Leave without saving</Button>
-          <Button onClick={guard.stay}>Keep editing</Button>
-        </div>
-      }><p>Your changes to {d.name || "this product"} are not saved yet.</p></Dialog>
     </div>
   );
-}
-
-// The part of the browser's Navigation API used below. TypeScript does not ship it yet.
-type NavigateEvent = Event & { navigationType: string; destination: { key: string } };
-type NavigationApi = EventTarget & { traverseTo: (key: string) => void };
-
-/** Asks before links, the back button or closing the tab throw away unsaved work. */
-function useLeaveGuard(dirty: boolean) {
-  const router = useRouter();
-  const [go, setGo] = useState<(() => void) | null>(null);
-  const leaving = useRef(false);
-
-  useEffect(() => {
-    if (!dirty) return;
-    leaving.current = false;
-    const navigation = (window as { navigation?: NavigationApi }).navigation;
-    const onClose = (e: BeforeUnloadEvent) => { if (!leaving.current) e.preventDefault(); };
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element).closest("a");
-      if (!a?.href || a.target || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.origin !== location.origin) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setGo(() => () => router.push(a.pathname + a.search));
-    };
-    const onBack = (event: Event) => {
-      const e = event as NavigateEvent;
-      if (e.navigationType !== "traverse" || !e.cancelable || leaving.current) return;
-      e.preventDefault();
-      setGo(() => () => navigation!.traverseTo(e.destination.key));
-    };
-    window.addEventListener("beforeunload", onClose);
-    document.addEventListener("click", onClick, true);
-    navigation?.addEventListener("navigate", onBack);
-    return () => {
-      window.removeEventListener("beforeunload", onClose);
-      document.removeEventListener("click", onClick, true);
-      navigation?.removeEventListener("navigate", onBack);
-    };
-  }, [dirty, router]);
-
-  return {
-    asking: go !== null,
-    stay: () => setGo(null),
-    leave: () => { leaving.current = true; setGo(null); go?.(); },
-  };
 }

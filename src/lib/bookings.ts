@@ -123,10 +123,24 @@ export async function setBookingStatus(id: number, status: DemoStatus) {
   }));
 }
 
+/** Returns the old time, so Undo can put it back exactly. */
 export async function rescheduleBooking(id: number, startsAt: string) {
-  const [b] = await db.select({ status: demoBookings.status }).from(demoBookings).where(eq(demoBookings.id, id));
-  if (!b) throw new UserError("That booking no longer exists.");
-  if (b.status === "completed" || b.status === "cancelled") throw new UserError("Only upcoming demos can be moved.");
+  const b = await movable(id);
   const slot = await requireOpenSlot(startsAt, { forAdmin: true, exceptId: id });
   await guardOverlap(() => db.update(demoBookings).set(slot).where(eq(demoBookings.id, id)));
+  return { startsAt: b.startsAt.toISOString(), endsAt: b.endsAt.toISOString() };
+}
+
+/** Undo for a move: the old time and length, even if the hours or demo length changed since. */
+export async function restoreBookingTime(id: number, startsAt: Date, endsAt: Date) {
+  await movable(id);
+  if (!(endsAt > startsAt)) throw new UserError("That time is not valid.");
+  await guardOverlap(() => db.update(demoBookings).set({ startsAt, endsAt }).where(eq(demoBookings.id, id)));
+}
+
+async function movable(id: number) {
+  const [b] = await db.select().from(demoBookings).where(eq(demoBookings.id, id));
+  if (!b) throw new UserError("That booking no longer exists.");
+  if (b.status === "completed" || b.status === "cancelled") throw new UserError("Only upcoming demos can be moved.");
+  return b;
 }

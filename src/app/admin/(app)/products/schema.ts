@@ -34,6 +34,8 @@ const variant = z.object({
 
 export const productSchema = z.object({
   id: id.nullable(),
+  /** When the product last changed, as loaded. Saving is refused if it has changed since. Null for a new product. */
+  updatedAt: z.string().max(40).nullable(),
   name: text(120).min(1, "Enter a name."),
   type: z.enum(["equipment", "consumable"]),
   categoryId: id.nullable().refine((v) => v !== null, "Choose a category."),
@@ -53,7 +55,7 @@ export const productSchema = z.object({
   const issue = (message: string, ...path: (string | number)[]) => ctx.addIssue({ code: "custom", message, path });
   const lower = p.optionNames.map((n) => n.toLowerCase());
   lower.forEach((n, i) => { if (lower.indexOf(n) !== i) issue("Two options have the same name.", "optionNames", i); });
-  if (!p.variants.some((v) => v.active)) issue("Keep at least one on sale. To take the whole product down, switch off \"Visible on the site\".", "variants");
+  if (!p.variants.some((v) => v.active)) issue("Keep at least one visible. To take the whole product down, switch off \"Visible on the site\".", "variants");
 
   const skus = new Set<string>(), combos = new Set<string>();
   p.variants.forEach((v, i) => {
@@ -62,7 +64,7 @@ export const productSchema = z.object({
     if (!v.active) return;
     if (p.optionNames.some((_, n) => !v.values[n])) issue("Every row needs a value for each option. Add one above, or remove the option.", "variants");
     const combo = JSON.stringify(v.values);
-    if (combos.has(combo)) issue(`${v.values.join(" / ") || "This product"} is on sale twice. Turn one off.`, "variants");
+    if (combos.has(combo)) issue(`${v.values.join(" / ") || "This product"} is visible twice. Hide one.`, "variants");
     combos.add(combo);
   });
 });

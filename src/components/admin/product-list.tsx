@@ -71,7 +71,7 @@ function Row({ product: p }: { product: ProductRow }) {
       <div className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-x-4 gap-y-1 md:contents">
         <div className="md:col-start-3">
           {p.onlyVariantId ? <PriceInput key={p.onlyVariantId} id={p.onlyVariantId} name={p.name} cents={p.priceFrom!} />
-            : <span className="tabular-nums">{priceText(p) ?? "Nothing on sale"}</span>}
+            : <span className="tabular-nums">{priceText(p) ?? "Nothing visible"}</span>}
         </div>
         <div className="tabular-nums">{p.stock} in stock{p.options > 1 && <span className="ml-2 text-sm text-muted md:ml-0 md:block">{p.options} options</span>}</div>
       </div>

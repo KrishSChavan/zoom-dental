@@ -2,7 +2,7 @@
 
 import { ButtonLink } from "@/components/ui/button";
 import { useCart } from "./cart-context";
-import { CartLines, CheckoutSummary, FulfillmentChoice } from "./cart-parts";
+import { CartLines, focusIfEmptied, CheckoutSummary, FulfillmentChoice } from "./cart-parts";
 
 /** The cart as a full page. Same parts as the drawer. */
 export function ShopCart({ phone, pickup }: { phone: string; pickup: React.ReactNode }) {
@@ -10,7 +10,7 @@ export function ShopCart({ phone, pickup }: { phone: string; pickup: React.React
   if (!cart?.lines.length) return (
     <div className="mt-8 border-t border-line pt-8">
       <p className="mb-7 text-xl">Nothing here yet.</p>
-      <div className="flex flex-wrap gap-3"><ButtonLink href="/shop">Shop supplies</ButtonLink><ButtonLink href="/equipment" variant="secondary">See equipment</ButtonLink></div>
+      <div className="flex flex-wrap gap-3"><ButtonLink ref={focusIfEmptied} href="/shop">Shop supplies</ButtonLink><ButtonLink href="/equipment" variant="secondary">See equipment</ButtonLink></div>
     </div>
   );
   return (

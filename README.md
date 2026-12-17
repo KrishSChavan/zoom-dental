@@ -48,4 +48,4 @@ Checkout, card and ACH payments, FedEx rates, tax, emails and QuickBooks. The Ch
 
 ## Going live later
 
-Set `DATABASE_URL` to a hosted Postgres database and remove `DATABASE_POOL_MAX`. Uploaded photos are stored on disk, so the host needs a permanent disk or file storage. Search engines are blocked in `src/app/layout.tsx` until launch.
+In the host's settings, set `DATABASE_URL` to a hosted Postgres database, plus `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the owner login. Then run `npm run build` and `npm start`. The first start creates the tables, the login and the categories, with no sample data. Uploaded photos are stored on disk, so the host needs a permanent disk or file storage. Search engines are blocked in `src/app/layout.tsx` until launch.

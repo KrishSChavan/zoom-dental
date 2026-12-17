@@ -68,6 +68,24 @@ describe("cart", () => {
   });
 });
 
+describe("cart, after an item stops being sold", () => {
+  it("hides its price from shoppers, and admin undo can still put it back", async () => {
+    const { id } = await cart.createCart();
+    const d3 = await variant("EQ-P2");
+    await cart.addToCart(id, d3.id, 1);
+    await db.update(s.products).set({ buyOnline: false, showPrice: false }).where(eq(s.products.id, d3.productId));
+    const shopper = (await cart.getCart(id))!;
+    expect(shopper.lines[0]).toMatchObject({ unitCents: null, lineCents: null, problem: expect.stringContaining("No longer sold") });
+    expect(shopper.subtotalCents).toBe(0);
+    expect((await cart.getCart(id, { forAdmin: true }))!.lines[0].unitCents).toBe(740000);
+    await cart.setCartQuantity(id, d3.id, 0);
+    await expect(cart.setCartQuantity(id, d3.id, 1)).rejects.toThrow("not sold online");
+    await cart.restoreCartQuantity(id, d3.id, 1);
+    expect((await cart.getCart(id))!.lines).toHaveLength(1);
+    await db.update(s.products).set({ buyOnline: true, showPrice: true }).where(eq(s.products.id, d3.productId));
+  });
+});
+
 describe("catalog", () => {
   it("never exposes a hidden price", async () => {
     const m4 = await catalog.getProduct("equipment", "corvane-m4-chairside");
@@ -120,6 +138,16 @@ describe("demo booking", () => {
     const copy = { ...b, id: undefined };
     const clash = { ...copy, publicId: "x", startsAt: new Date(b.startsAt.getTime() + 60_000) };
     await expect(db.insert(s.demoBookings).values(clash)).rejects.toThrow();
+  });
+
+  it("undoes a move exactly, even after the demo length changed", async () => {
+    const [b] = await db.select().from(s.demoBookings).where(eq(s.demoBookings.status, "requested")).limit(1);
+    const target = (await bookings.getOpenDays({ forAdmin: true }))[4].slots[0].startsAt;
+    const before = await bookings.rescheduleBooking(b.id, target);
+    expect(before).toEqual({ startsAt: b.startsAt.toISOString(), endsAt: b.endsAt.toISOString() });
+    await bookings.restoreBookingTime(b.id, new Date(before.startsAt), new Date(before.endsAt));
+    const [after] = await db.select().from(s.demoBookings).where(eq(s.demoBookings.id, b.id));
+    expect([after.startsAt, after.endsAt]).toEqual([b.startsAt, b.endsAt]);
   });
 
   it("refuses consumables, blocked days and times off the schedule", async () => {
@@ -182,5 +210,16 @@ describe("admin access", () => {
     expect(await auth.getAdmin()).toBeNull();
     for (let i = 0; i < 8; i++) await auth.signIn("locked@example.test", "no");
     expect(await auth.signIn("locked@example.test", "no")).toMatchObject({ error: expect.stringContaining("Too many") });
+  });
+
+  it("does not let a stranger's guessing lock out a browser that signed in before", async () => {
+    await auth.signIn("owner@example.test", login); // this browser is now known
+    await auth.signOut();
+    const known = jar.get("zd_device")!;
+    jar.delete("zd_device"); // a stranger has no such cookie
+    for (let i = 0; i < 9; i++) await auth.signIn("owner@example.test", "guess");
+    expect(await auth.signIn("owner@example.test", login)).toMatchObject({ error: expect.stringContaining("Too many") });
+    jar.set("zd_device", known);
+    expect(await auth.signIn("owner@example.test", login)).toEqual({ ok: true });
   });
 });

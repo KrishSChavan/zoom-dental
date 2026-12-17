@@ -113,8 +113,8 @@ export function ShopBrowser({ products, categories }: { products: CatalogProduct
       }><FilterPanel categories={categories} brands={brands} filters={filters} change={change} /></Dialog>
 
       <div>
-        <div className="mb-5 flex min-h-11 items-center justify-between gap-4 border-b border-line pb-2">
-          <h2 className="font-normal text-muted" role="status">{plural(shown.length, "result")}</h2>
+        <div className="mb-5 flex items-center justify-between gap-4 border-b border-line pb-2">
+          <h2 className="flex min-h-11 items-center font-normal text-muted"><span role="status">{plural(shown.length, "result")}</span></h2>
           {shown.length > 0 && (active > 0 || q) && <button type="button" onClick={clear} className="min-h-11 font-medium text-blue underline underline-offset-4">Clear filters</button>}
         </div>
         {shown.length === 0 && (products.length ? (

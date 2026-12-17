@@ -14,6 +14,8 @@ const change = z.object({
   by: z.enum(["set", "add"]),
   amount: z.number().int().min(0).max(999_999),
   reason: z.enum(["count", "received", "damaged", "other"]),
+  /** For "set": the count on screen when typing began, so a newer count is not overwritten. */
+  was: z.number().int().min(0).optional(),
 });
 
 /** Returns how much the count really moved, so Undo can reverse exactly that. */
@@ -21,11 +23,12 @@ export async function changeStock(input: z.input<typeof change>) {
   return adminAction(async (admin) => {
     const r = change.safeParse(input);
     if (!r.success) throw new UserError("Enter a whole number, 0 or more.");
-    const { variantId, by, amount, reason } = r.data;
+    const { variantId, by, amount, reason, was } = r.data;
     const c = { variantId, reason, adminUserId: admin.id };
     const moved = await db.transaction(async (tx) => {
       // Adding nothing reads the count and holds the row until this is done.
       const before = await adjustStock({ ...c, delta: 0 }, tx);
+      if (by === "set" && was !== undefined && before !== was && before !== amount) throw new UserError(`The count is now ${before}, not ${was}. Check your number, then enter it again.`);
       const after = by === "set" ? await setStock({ ...c, stock: amount }, tx) : await adjustStock({ ...c, delta: amount }, tx);
       return after - before;
     });

@@ -47,7 +47,7 @@ export function Switch({ label, hint, hideLabel, checked, onChange, disabled }: 
       <button
         type="button" role="switch" aria-checked={checked} aria-labelledby={id} aria-describedby={hint ? `${id}-hint` : undefined}
         disabled={disabled} onClick={() => onChange(!checked)}
-        className={cx("relative mt-0.5 h-7 w-12 shrink-0 after:absolute after:-inset-2 rounded-full p-0.5 transition-colors duration-200 disabled:opacity-50", checked ? "bg-blue" : "bg-muted/60")}
+        className={cx("relative mt-0.5 h-7 w-12 shrink-0 after:absolute after:-inset-2 rounded-full p-0.5 transition-colors duration-200 disabled:opacity-50", checked ? "bg-blue" : "bg-muted")}
       >
         <span className={cx("block size-6 rounded-full bg-white shadow transition-transform duration-300 ease-out", checked && "translate-x-5")} />
       </button>

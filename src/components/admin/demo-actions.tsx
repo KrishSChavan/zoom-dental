@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { changeDemoStatus, moveDemo, saveDemoNote } from "@/app/admin/(app)/demos/actions";
+import { changeDemoStatus, moveDemo, restoreDemoTime, saveDemoNote } from "@/app/admin/(app)/demos/actions";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Confirm, Dialog } from "@/components/ui/dialog";
@@ -48,19 +48,25 @@ function MoveDemo({ id, startsAt, days }: { id: number; startsAt: string; days: 
   const [open, setOpen] = useState(false);
   const [day, setDay] = useState("");
   const [time, setTime] = useState("");
-  // The demo's own time counts as open here. It is not a move, but it tells us the way back exists.
-  const canReturn = days.some((d) => d.slots.some((s) => s.startsAt === startsAt));
   const choices = days.map((d) => ({ ...d, slots: d.slots.filter((s) => s.startsAt !== startsAt) })).filter((d) => d.slots.length);
   const slots = choices.find((d) => d.day === day)?.slots;
+  const move = () => {
+    let was = { startsAt: "", endsAt: "" }; // the old time, from the server, which Undo puts back
+    run(async () => {
+      const r = await moveDemo(id, time);
+      if (r.ok) was = r.data;
+      return r;
+    }, `Moved to ${formatDateTime(new Date(time))}. Call or email them to let them know.`, {
+      undo: () => restoreDemoTime(id, was.startsAt, was.endsAt), after: () => setOpen(false),
+    });
+  };
 
   return (
     <>
       <Button variant="secondary" onClick={() => { setDay(""); setTime(""); setOpen(true); }}>Move to another time</Button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Move to another time" footer={<>
         {error && <p role="alert" className="mb-3 text-bad">{error}</p>}
-        <Button className="w-full" disabled={!time} busy={busy} onClick={() => run(() => moveDemo(id, time), `Moved to ${formatDateTime(new Date(time))}. Call or email them to let them know.`, {
-          undo: canReturn ? () => moveDemo(id, startsAt) : undefined, after: () => setOpen(false),
-        })}>{time ? `Move to ${formatDateTime(new Date(time))}` : "Choose a day and time"}</Button>
+        <Button className="w-full" disabled={!time} busy={busy} onClick={move}>{time ? `Move to ${formatDateTime(new Date(time))}` : "Choose a day and time"}</Button>
       </>}>
         {choices.length === 0 ? (
           <p>There are no open times. <Link href="/admin/demos/hours" className="font-medium text-blue underline underline-offset-4">Change demo hours</Link> to add some.</p>

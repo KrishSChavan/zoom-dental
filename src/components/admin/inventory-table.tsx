@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { startTransition, useOptimistic, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { startTransition, useOptimistic, useRef, useState } from "react";
 import { changeStock, getHistory, undoStock } from "@/app/admin/(app)/inventory/actions";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -19,7 +19,7 @@ type Reason = (typeof REASONS)[number][0];
 const REASON_NAMES: Record<StockChange["reason"], string> = { ...Object.fromEntries(REASONS) as Record<Reason, string>, initial: "First count", sold: "Sold", returned: "Returned" };
 /** Changes are null while loading, or a message when loading failed. */
 type History = { row: InventoryRow; changes: StockChange[] | string | null };
-const columns = "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_15.5rem_13.5rem_4.5rem]";
+const columns = "xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_15.5rem_13.5rem_4.5rem]";
 
 export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
   const params = useSearchParams();
@@ -52,12 +52,12 @@ export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
       </div>
       <Panel flush>
         {shown.length > 0 && (
-          <div className={cx("hidden gap-x-5 border-b border-line px-5 py-3 text-sm font-medium text-muted lg:grid", columns)} aria-hidden="true">
+          <div className={cx("hidden gap-x-5 border-b border-line px-5 py-3 text-sm font-medium text-muted xl:grid", columns)} aria-hidden="true">
             <span>Item</span><span>Option</span><span>SKU</span><span>In stock</span>
           </div>
         )}
         <ul>{shown.map((r) => <Row key={r.id} row={r} onHistory={() => openHistory(r)} />)}</ul>
-        {!shown.length && <Empty>{search ? "Nothing matches. Try a shorter search or choose All items." : show === "low" ? "Nothing is low. Everything on sale is above its low-stock level." : "Nothing to count yet. Add a product first."}</Empty>}
+        {!shown.length && <Empty>{search ? "Nothing matches. Try a shorter search or choose All items." : show === "low" ? "Nothing is low. Every visible item is above its low-stock level." : "Nothing to count yet. Add a product first."}</Empty>}
       </Panel>
       <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} title="Stock history" side="right">{history && <HistoryList {...history} />}</Dialog>
     </>
@@ -68,18 +68,24 @@ const asCount = (text: string) => (/^\d{1,6}$/.test(text.trim()) ? Number(text) 
 
 function Row({ row: r, onHistory }: { row: InventoryRow; onHistory: () => void }) {
   const toast = useToast();
+  const router = useRouter();
   const name = [r.name, r.option].filter(Boolean).join(", ");
   const [stock, showStock] = useOptimistic(r.stock);
-  const [typed, setTyped] = useState<string | null>(null);
+  /** What was typed, and the count on screen when typing began. */
+  const [typed, setTyped] = useState<{ text: string; was: number } | null>(null);
   const [reason, setReason] = useState<Reason>("count");
   const [delivery, setDelivery] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
-  const changed = typed !== null && typed.trim() !== String(stock);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const changed = typed !== null && typed.text.trim() !== String(stock);
 
-  const change = (by: "set" | "add", amount: number, why: Reason) => startTransition(async () => {
+  const change = (by: "set" | "add", amount: number, why: Reason, was?: number) => startTransition(async () => {
     showStock(by === "set" ? amount : stock + amount);
-    const result = await changeStock({ variantId: r.id, by, amount, reason: why });
-    if (!result.ok) return toast(result.error, { bad: true });
+    const result = await changeStock({ variantId: r.id, by, amount, reason: why, was });
+    if (!result.ok) {
+      toast(result.error, { bad: true });
+      return router.refresh();
+    }
     const moved = result.data;
     if (moved === 0) return toast("The count was already right");
     toast(by === "add" ? `Added ${amount} to ${name}` : `${name} is now ${amount}`, {
@@ -92,46 +98,51 @@ function Row({ row: r, onHistory }: { row: InventoryRow; onHistory: () => void }
   const reset = () => { setTyped(null); setReason("count"); setWrong(false); };
   const saveCount = () => {
     if (!changed) return reset();
-    const amount = asCount(typed);
+    const amount = asCount(typed.text);
     setWrong(amount === null);
     if (amount === null) return toast("Enter a whole number, 0 or more.", { bad: true });
     reset();
-    change("set", amount, reason);
+    change("set", amount, reason, typed.was);
   };
-  const saveDelivery = () => {
+  const closeDelivery = (refocus: boolean) => {
+    setDelivery(null);
+    if (refocus) requestAnimationFrame(() => addButton.current?.focus());
+  };
+  const saveDelivery = (refocus: boolean) => {
     const amount = asCount(delivery ?? "");
     if (!amount) return toast("Enter how many arrived.", { bad: true });
-    setDelivery(null);
+    closeDelivery(refocus);
     change("add", amount, "received");
   };
 
   return (
-    <li className={cx("grid grid-cols-2 items-center gap-x-5 gap-y-1 border-b border-line px-5 py-3 last:border-b-0 max-lg:py-4", columns)}>
-      <Link href={`/admin/products/${r.productId}`} className="font-medium underline-offset-4 hover:underline max-lg:col-span-2">{r.name}</Link>
-      <span className={cx(!r.option && "max-lg:hidden")}>{r.option}</span>
-      <span className={cx("text-sm text-muted [overflow-wrap:anywhere]", r.option && "max-lg:text-right")}>{r.sku}</span>
+    <li className={cx("grid grid-cols-2 items-center gap-x-5 gap-y-1 border-b border-line px-5 py-3 last:border-b-0 max-xl:py-4 sm:max-xl:grid-cols-[minmax(0,1fr)_auto_auto]", columns)}>
+      <Link href={`/admin/products/${r.productId}`} className="font-medium underline-offset-4 hover:underline max-xl:col-span-full">{r.name}</Link>
+      <span className={cx(!r.option && "max-xl:hidden")}>{r.option}</span>
+      <span className={cx("text-sm text-muted [overflow-wrap:anywhere] sm:max-xl:col-span-2", r.option && "max-xl:text-right")}>{r.sku}</span>
       {/* Moving from the count to its reason should not save yet, so this waits until focus leaves both. */}
-      <div className="flex items-center gap-2 max-lg:col-span-2 max-lg:mt-2" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) saveCount(); }}
+      <div className="flex items-center gap-2 max-xl:mt-2 max-sm:col-span-2" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) saveCount(); }}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveCount(); } if (e.key === "Escape") reset(); }}>
         <input className="input w-24 shrink-0 tabular-nums" inputMode="numeric" aria-label={`Count of ${name}`} aria-invalid={wrong || undefined}
-          value={typed ?? stock} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} />
+          value={typed?.text ?? stock} onFocus={(e) => e.target.select()} onChange={(e) => setTyped({ text: e.target.value, was: typed?.was ?? stock })} />
         {changed ? (
-          <select className="input" aria-label={`Why the count of ${name} changed`} value={reason} onChange={(e) => setReason(e.target.value as Reason)}>
+          <select className="input min-w-0" aria-label={`Why the count of ${name} changed`} value={reason} onChange={(e) => setReason(e.target.value as Reason)}>
             {REASONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         ) : r.low ? <span className="text-sm whitespace-nowrap text-bad">{stock === 0 ? "Out of stock" : "Low"}</span>
-          : <span className="text-sm text-muted lg:hidden">In stock</span>}
+          : <span className="text-sm text-muted xl:hidden">In stock</span>}
       </div>
-      <div className="max-lg:mt-1">
-        {delivery === null ? <Button variant="secondary" onClick={() => setDelivery("")} aria-label={`Add stock to ${name}`}>Add stock</Button> : (
-          <div className="flex gap-2" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveDelivery(); } if (e.key === "Escape") setDelivery(null); }}
-            onBlur={(e) => { if (!delivery && !e.currentTarget.contains(e.relatedTarget)) setDelivery(null); }}>
-            <input autoFocus className="input w-24 shrink-0 tabular-nums" inputMode="numeric" placeholder="How many" aria-label={`How many of ${name} arrived`} value={delivery} onChange={(e) => setDelivery(e.target.value)} />
-            <Button onClick={saveDelivery}>Add</Button>
+      <div className="max-sm:mt-1 sm:max-xl:mt-2">
+        {delivery === null ? <Button ref={addButton} variant="secondary" onClick={() => setDelivery("")} aria-label={`Add stock to ${name}`}>Add stock</Button> : (
+          // Like the count, an amount saves when focus leaves. Escape puts the button back.
+          <div className="flex gap-2" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveDelivery(true); } if (e.key === "Escape") closeDelivery(true); }}
+            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { if (delivery.trim()) saveDelivery(false); else closeDelivery(false); } }}>
+            <input autoFocus className="input w-28 shrink-0 tabular-nums" inputMode="numeric" placeholder="How many" aria-label={`How many of ${name} arrived`} value={delivery} onChange={(e) => setDelivery(e.target.value)} />
+            <Button onClick={() => saveDelivery(true)}>Add</Button>
           </div>
         )}
       </div>
-      <button type="button" onClick={onHistory} aria-label={`History of ${name}`} className="min-h-11 text-muted underline-offset-4 hover:text-ink hover:underline max-lg:mt-1 max-lg:justify-self-end">History</button>
+      <button type="button" onClick={onHistory} aria-label={`History of ${name}`} className="min-h-11 text-muted underline-offset-4 hover:text-ink hover:underline max-sm:mt-1 max-xl:justify-self-end sm:max-xl:mt-2">History</button>
     </li>
   );
 }

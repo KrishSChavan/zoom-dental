@@ -89,7 +89,7 @@ Built so later phases add to it rather than change it:
 - [x] 3. Storefront: home, equipment, shop, cart
 - [x] 4. Demo booking
 - [x] 5. Admin: login, products, inventory, demos, carts, orders, site content
-- [ ] 6. Polish: mobile, accessibility, empty and error states, code and design review
+- [x] 6. Polish: mobile, accessibility, empty and error states, code and design review
 
 Later phases, each started on request:
 - [ ] Real product import (CSV)

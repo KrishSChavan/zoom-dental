@@ -24,7 +24,7 @@ export default async function Today() {
     .orderBy(asc(orders.placedAt));
   const openCarts = await db.select({
     id: carts.id, updatedAt: carts.updatedAt,
-    count: sql<number>`sum(${cartItems.quantity})::int`, cents: sql<number>`sum(${cartItems.quantity} * ${variants.priceCents})::float8`,
+    count: sql<number>`sum(${cartItems.quantity})::int`, cents: sql<number>`sum(${cartItems.quantity}::float8 * ${variants.priceCents})`,
   }).from(carts).innerJoin(cartItems, eq(cartItems.cartId, carts.id)).innerJoin(variants, eq(variants.id, cartItems.variantId))
     .groupBy(carts.id).orderBy(desc(carts.updatedAt));
   const low = (await listInventory()).filter((r) => r.low).sort((a, b) => a.stock - b.stock);
@@ -39,7 +39,7 @@ export default async function Today() {
   const more = (total: number, href: string) => (total > SHOWN ? { href, label: `See all ${total}` } : undefined);
 
   const demoRow = (d: (typeof demos)[number]) => (
-    <TodayRow key={d.id} href="/admin/demos" title={d.practice} detail={machines.filter((m) => m.bookingId === d.id).map((m) => m.name).join(", ")}
+    <TodayRow key={d.id} href={`/admin/demos/${d.id}`} title={d.practice} detail={machines.filter((m) => m.bookingId === d.id).map((m) => m.name).join(", ")}
       side={<><p>{formatDate(d.startsAt)}</p><p className="text-[0.9375rem] text-muted">{d.endsAt < now ? "Time has passed" : formatTime(d.startsAt)}</p></>} />
   );
 
@@ -66,7 +66,7 @@ export default async function Today() {
           </TodayList>
         </div>
         <div className="grid gap-6">
-          <TodayList title="Low or out of stock" empty="Everything on sale is well stocked." more={low.length ? { href: "/admin/inventory?show=low", label: low.length > SHOWN ? `See all ${low.length}` : "Open inventory" } : undefined}>
+          <TodayList title="Low or out of stock" empty="Nothing is low or out of stock." more={low.length ? { href: "/admin/inventory?show=low", label: low.length > SHOWN ? `See all ${low.length}` : "Open inventory" } : undefined}>
             {low.slice(0, SHOWN).map((r) => (
               <TodayRow key={r.id} href={`/admin/inventory?show=low&q=${encodeURIComponent(r.sku)}`} title={r.name} detail={[r.option, r.sku].filter(Boolean).join(", ")}
                 side={r.stock === 0 ? <span className="text-bad">Out of stock</span> : `${r.stock} left`} />
