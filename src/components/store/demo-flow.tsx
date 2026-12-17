@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Field, TextArea } from "@/components/ui/field";
 import { Glass } from "@/components/ui/glass";
+import { CheckIcon } from "@/components/ui/icons";
 import { plural } from "@/lib/format";
 import { type Day, formatDay, formatLongDate, formatTime, miamiDay } from "@/lib/time";
 import { DemoCalendar } from "./demo-calendar";
@@ -202,13 +203,18 @@ export function DemoFlow({ pickedId, minutes, phone, ...initial }: DemoChoices &
 function MachineOption({ machine: m, on, disabled, onChange }: { machine: DemoMachine; on: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className={cx("block rounded-lg has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-blue", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer")}>
-      <span className={cx("block aspect-square rounded-lg border-2 p-[10%] transition-colors", on ? "border-blue bg-white" : "border-transparent bg-tint", !on && !disabled && "hover:border-ink/25")}>
-        <ProductPicture product={m} className="size-full" />
+      <span className="relative block">
+        <span className={cx("block aspect-square rounded-lg border-2 p-[10%] transition-colors", on ? "border-blue bg-white" : "border-transparent bg-tint", !on && !disabled && "hover:border-ink/25")}>
+          <ProductPicture product={m} className="size-full" />
+        </span>
+        {/* The real checkbox, drawn as a circle on the corner of the picture. */}
+        <span className={cx("absolute top-2 left-2 grid size-7 place-items-center", on && "pop")}>
+          <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)}
+            className="col-start-1 row-start-1 size-full appearance-none rounded-full border border-ink bg-white outline-none transition-colors checked:border-good checked:bg-good" />
+          {on && <span className="pointer-events-none col-start-1 row-start-1 text-white"><CheckIcon /></span>}
+        </span>
       </span>
-      <span className="mt-3 flex items-start gap-3">
-        <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-blue outline-none" />
-        <span><span className="block font-medium">{m.name}</span><span className="block text-sm text-muted">{m.category}</span></span>
-      </span>
+      <span className="mt-3 block"><span className="block font-medium">{m.name}</span><span className="block text-sm text-muted">{m.category}</span></span>
     </label>
   );
 }

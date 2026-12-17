@@ -74,7 +74,7 @@ export function Carousel({ label, heading, children, itemClassName }: { label: s
             setTimeout(() => { dragged.current = false; }, 0);
           }}
           onClickCapture={(e) => { if (dragged.current) { e.preventDefault(); e.stopPropagation(); } }}
-          className={cx("flex w-max", limit > 0 && "cursor-grab active:cursor-grabbing")}
+          className={cx("flex w-max", limit > 0 && "cursor-pointer")}
         >
           {items.map((child, i) => (
             <li key={i} className={cx("shrink-0", itemClassName)} onDragStart={(e) => e.preventDefault()}

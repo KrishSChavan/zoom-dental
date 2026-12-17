@@ -31,7 +31,9 @@
   body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; overflow-x: clip; }
   h1, h2, h3 { font-weight: 560; text-wrap: balance; }
   p { text-wrap: pretty; }
-  a[href], button, [role="button"], [role="switch"], [role="tab"], select, summary, label, input[type="checkbox"], input[type="radio"], input[type="file"], input[type="submit"], [tabindex]:not([tabindex="-1"]):not(input):not(textarea) { cursor: pointer; }
+  a[href], button, [role="button"], [role="switch"], [role="tab"], select, summary, label, input[type="checkbox"], input[type="radio"], input[type="file"], input[type="submit"], input[type="button"], input[type="reset"], input[type="range"], input[type="color"], [role="checkbox"], [role="radio"], [role="option"], [role="menuitem"], [draggable="true"], [tabindex]:not([tabindex="-1"]):not(input):not(textarea) { cursor: pointer; }
+  /* Parts the browser draws inside fields: clear search, open date picker, number arrows. */
+  input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator, input::-webkit-inner-spin-button, input::file-selector-button { cursor: pointer; }
   :is(button, [role="button"], [role="switch"], input, select):disabled, [aria-disabled="true"] { cursor: not-allowed; }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--color-blue); outline-offset: 3px; border-radius: 4px; }
@@ -118,11 +120,12 @@ html:has(dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(28px); } }
 @keyframes spin-slow { to { transform: rotate(360deg); } }
-@keyframes pop { 40% { transform: scale(1.35); } }
+
+@keyframes pop { 40% { transform: scale(1.12); } }
 
 @media (prefers-reduced-motion: no-preference) {
+  .pop { animation: pop 0.25s var(--ease-out); }
   .enter { animation: rise 0.8s var(--ease-out) backwards; animation-delay: var(--delay, 0s); }
-  .pop { animation: pop 0.35s var(--ease-out); }
   .spin-slow { animation: spin-slow 240s linear infinite; }
   /* Tied to scroll position by the browser. Where unsupported, content is simply there. */
   @supports (animation-timeline: view()) {

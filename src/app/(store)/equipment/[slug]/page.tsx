@@ -20,5 +20,7 @@ export async function generateMetadata({ params }: PageProps<"/equipment/[slug]"
 export default async function EquipmentSlugPage({ params }: PageProps<"/equipment/[slug]">) {
   const { category, machine } = await find((await params).slug);
   if (category) return <EquipmentCategory name={category.name} blurb={category.blurb} machines={await getEquipment(category.slug)} />;
-  return machine ? <EquipmentMachine product={machine} /> : notFound();
+  if (!machine) return notFound();
+  const names = Object.fromEntries((await getCategories("equipment")).map((c) => [c.slug, c.name]));
+  return <EquipmentMachine product={machine} categories={names} />;
 }

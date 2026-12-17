@@ -7,6 +7,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Dialog } from "@/components/ui/dialog";
 import { BagIcon, MenuIcon } from "@/components/ui/icons";
+import { RollingNumber } from "@/components/ui/rolling-number";
 import { useCart } from "./cart-context";
 
 export function Wordmark({ height = 40 }: { height?: number }) {
@@ -40,7 +41,8 @@ export function Header({ equipment }: { equipment: { slug: string; name: string 
             <ButtonLink href="/demo" size="sm" className="max-sm:hidden">Book a demo</ButtonLink>
             <button type="button" onClick={() => setOpen(true)} aria-label={`Open cart, ${count} ${count === 1 ? "item" : "items"}`} className="relative grid size-11 place-items-center rounded-full transition-colors hover:bg-ink/8">
               <BagIcon />
-              {count > 0 && <span key={count} className="pop absolute top-0.5 right-0 grid h-5 min-w-5 place-items-center rounded-full bg-blue px-1 text-xs font-semibold text-white tabular-nums">{count > 99 ? "99+" : count}</span>}
+              {/* Stays in the page when empty, so the first item rolls in too. */}
+              <RollingNumber value={count} text={count > 99 ? "99+" : String(count)} className={cx("absolute top-0.5 right-0 h-5 min-w-5 rounded-full bg-blue px-1 text-xs font-semibold text-white", count === 0 && "invisible")} />
             </button>
             <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="grid size-11 place-items-center rounded-full transition-colors hover:bg-ink/8 lg:hidden"><MenuIcon /></button>
           </div>

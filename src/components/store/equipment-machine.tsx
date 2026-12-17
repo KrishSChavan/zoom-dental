@@ -1,15 +1,15 @@
 import type { CatalogProduct } from "@/lib/catalog";
 import { priceText } from "@/lib/format";
 import { EquipmentActions } from "./equipment-actions";
-import { BackLink } from "./shop-back";
+import { ProductBack } from "./shop-back";
 import { Gallery } from "./shop-gallery";
 import { Specs } from "./shop-specs";
 import { VariantForm } from "./variant-form";
 
-export function EquipmentMachine({ product: p }: { product: CatalogProduct }) {
+export function EquipmentMachine({ product: p, categories }: { product: CatalogProduct; categories: Record<string, string> }) {
   return (
     <div className="wrap pt-6">
-      <BackLink href={`/equipment/${p.category.slug}`}>{p.category.name}</BackLink>
+      <ProductBack href={`/equipment/${p.category.slug}`} name={p.category.name} categories={categories} />
       <div className="mt-4 grid items-start gap-x-14 gap-y-8 lg:grid-cols-[1.15fr_1fr]">
         <Gallery product={p} />
         <div className="lg:pt-6">
