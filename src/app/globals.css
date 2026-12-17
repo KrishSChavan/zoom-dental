@@ -97,6 +97,7 @@
 
 /* Dialogs and drawers use the browser's own <dialog>, so focus and Esc just work. */
 .sheet {
+  position: fixed; /* .glass would otherwise make drawers relative, and opening one would scroll the page */
   --off: translateY(16px);
   margin: auto;
   max-height: calc(100dvh - 2rem);

@@ -109,3 +109,7 @@ export const setCartQuantity = (cartId: number, variantId: number, quantity: num
 export async function setFulfillment(cartId: number, fulfillment: "pickup" | "ship") {
   await db.update(carts).set({ fulfillment, updatedAt: new Date() }).where(eq(carts.id, cartId));
 }
+
+export async function deleteCart(cartId: number) {
+  await db.delete(carts).where(eq(carts.id, cartId));
+}

@@ -36,18 +36,18 @@ export function Select({ label, hint, error, hideLabel, className, children, ...
 }
 
 /** On/off setting. The label says what "on" means. */
-export function Switch({ label, hint, checked, onChange, disabled }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+export function Switch({ label, hint, hideLabel, checked, onChange, disabled }: { label: string; hint?: string; hideLabel?: boolean; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
   const id = useId();
   return (
     <div className="flex items-start justify-between gap-6">
-      <div>
+      <div className={hideLabel ? "sr-only" : undefined}>
         <span id={id} className="font-medium">{label}</span>
         {hint && <p id={`${id}-hint`} className="text-sm text-muted">{hint}</p>}
       </div>
       <button
         type="button" role="switch" aria-checked={checked} aria-labelledby={id} aria-describedby={hint ? `${id}-hint` : undefined}
         disabled={disabled} onClick={() => onChange(!checked)}
-        className={cx("mt-0.5 h-7 w-12 shrink-0 rounded-full p-0.5 transition-colors duration-200 disabled:opacity-50", checked ? "bg-blue" : "bg-muted/60")}
+        className={cx("relative mt-0.5 h-7 w-12 shrink-0 after:absolute after:-inset-2 rounded-full p-0.5 transition-colors duration-200 disabled:opacity-50", checked ? "bg-blue" : "bg-muted/60")}
       >
         <span className={cx("block size-6 rounded-full bg-white shadow transition-transform duration-300 ease-out", checked && "translate-x-5")} />
       </button>

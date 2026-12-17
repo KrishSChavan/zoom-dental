@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { and, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -6,6 +7,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as s from "@/db/schema";
 
+const login = randomBytes(12).toString("hex");
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
   cookies: async () => ({
@@ -29,7 +31,7 @@ const variant = async (sku: string) => (await db.select().from(s.variants).where
 
 beforeAll(async () => {
   await migrate(db as never, { migrationsFolder: "drizzle" });
-  await seed(db as unknown as NodePgDatabase<typeof s>, { email: "owner@example.test", password: "test-only-pass" });
+  await seed(db as unknown as NodePgDatabase<typeof s>, { email: "owner@example.test", password: login });
 });
 
 describe("cart", () => {
@@ -115,7 +117,7 @@ describe("demo booking", () => {
 
   it("is protected by the database itself against overlaps", async () => {
     const [b] = await db.select().from(s.demoBookings).where(eq(s.demoBookings.status, "confirmed"));
-    const { id: _id, ...copy } = b;
+    const copy = { ...b, id: undefined };
     const clash = { ...copy, publicId: "x", startsAt: new Date(b.startsAt.getTime() + 60_000) };
     await expect(db.insert(s.demoBookings).values(clash)).rejects.toThrow();
   });
@@ -150,6 +152,15 @@ describe("orders", () => {
     await wire(o.totalCents - 100000);
     expect(await status()).toBe("paid");
     await expect(wire(1)).rejects.toThrow("already paid");
+
+    const find = async () => (await db.select().from(s.orders).where(eq(s.orders.id, o.id)))[0];
+    await orders.setFulfillmentStatus(o.id, "picked_up");
+    expect((await find()).status).toBe("completed");
+    const last = (await db.select().from(s.payments).where(and(eq(s.payments.orderId, o.id), eq(s.payments.status, "paid")))).at(-1)!;
+    await orders.undoWire(o.id, last.id);
+    expect(await find()).toMatchObject({ status: "open", paymentStatus: "partially_paid" });
+    await expect(orders.undoWire(o.id, last.id)).rejects.toThrow("taken back");
+    await expect(orders.setFulfillmentStatus(o.id, "shipped")).rejects.toThrow("does not apply");
   });
 });
 
@@ -159,14 +170,14 @@ describe("admin access", () => {
     expect(await auth.adminAction(work)).toMatchObject({ ok: false });
     expect(work).not.toHaveBeenCalled();
     expect(await auth.signIn("owner@example.test", "wrong")).toMatchObject({ ok: false });
-    expect(await auth.signIn("OWNER@example.test ", "test-only-pass")).toEqual({ ok: true });
+    expect(await auth.signIn("OWNER@example.test ", login)).toEqual({ ok: true });
     expect(await auth.adminAction(work)).toMatchObject({ ok: true });
     await auth.signOut();
     expect(await auth.adminAction(work)).toMatchObject({ ok: false });
   });
 
   it("ignores expired sessions and locks after repeated misses", async () => {
-    await auth.signIn("owner@example.test", "test-only-pass");
+    await auth.signIn("owner@example.test", login);
     await db.update(s.adminSessions).set({ expiresAt: new Date(0) }).where(and(sql`true`));
     expect(await auth.getAdmin()).toBeNull();
     for (let i = 0; i < 8; i++) await auth.signIn("locked@example.test", "no");

@@ -86,9 +86,9 @@ Built so later phases add to it rather than change it:
 ## Build order
 - [x] 1. Plan written into the project
 - [x] 2. Foundation: app setup, database, sample data, design tokens, shared components, home page look
-- [ ] 3. Storefront: home, equipment, shop, cart
-- [ ] 4. Demo booking
-- [ ] 5. Admin: login, products, inventory, demos, carts, orders, site content
+- [x] 3. Storefront: home, equipment, shop, cart
+- [x] 4. Demo booking
+- [x] 5. Admin: login, products, inventory, demos, carts, orders, site content
 - [ ] 6. Polish: mobile, accessibility, empty and error states, code and design review
 
 Later phases, each started on request:

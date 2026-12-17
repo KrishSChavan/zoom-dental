@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { logout } from "@/app/admin/login/actions";
 import { cx } from "@/components/ui/cx";
 
@@ -13,8 +14,14 @@ const LINKS = [
 
 export function AdminNav() {
   const path = usePathname();
+  const nav = useRef<HTMLElement>(null);
+  // On phones the links scroll sideways, so bring the current one into view.
+  useEffect(() => {
+    const on = nav.current?.querySelector<HTMLElement>("[aria-current]");
+    if (on) nav.current!.scrollLeft = on.offsetLeft - 16;
+  }, [path]);
   return (
-    <nav aria-label="Admin" className="flex gap-1 overflow-x-auto lg:flex-col">
+    <nav ref={nav} aria-label="Admin" className="relative flex gap-1 overflow-x-auto lg:flex-col">
       {LINKS.map(([href, name]) => {
         const on = href === "/admin" ? path === href : path.startsWith(href);
         return (

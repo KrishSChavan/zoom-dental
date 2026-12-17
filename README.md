@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Zoom Dental
 
-## Getting Started
+Storefront, demo booking and owner admin, built with Next.js and Postgres. The plan and what comes next are in [PLAN.md](PLAN.md).
 
-First, run the development server:
+## Run it
+
+You need Node.js 22 or newer.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Site: http://localhost:3000
+- Admin: http://localhost:3000/admin
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The first run creates a local database, fills it with sample data, and writes `.env.local` with an admin email and a random password. Open that file to find your login.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+All products, prices, people and orders are invented samples.
 
-## Learn More
+## Commands
 
-To learn more about Next.js, take a look at the following resources:
+| Command | What it does |
+|---|---|
+| `npm run dev` | Runs the site and its local database |
+| `npm run reset` | Same, but first **erases local data** and starts with fresh samples |
+| `npm run build`, then `npm start` | Runs the faster production version |
+| `npm test` | Tests the business rules |
+| `npm run test:e2e` | Tests the site in a browser, using its own temporary database |
+| `npm run typecheck`, `npm run lint` | Checks the code |
+| `npm run db:generate` | Creates a migration after editing `src/db/schema.ts` |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Stop the site with Ctrl+C before starting it again. The local database allows one copy at a time.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Where things are
 
-## Deploy on Vercel
+- `src/lib`: the rules for carts, stock, bookings, orders and sign-in
+- `src/lib/providers`: where payment, FedEx, email and QuickBooks will plug in
+- `src/db`: database tables and sample data
+- `src/app/(store)`: public pages
+- `src/app/admin`: owner pages
+- `src/components/ui`: shared buttons, fields, glass and carousel
+- `.data`: the local database and uploaded photos (not in git)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Not connected yet
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Checkout, card and ACH payments, FedEx rates, tax, emails and QuickBooks. The Check out button says so, and no page sends anything outside this computer.
+
+## Going live later
+
+Set `DATABASE_URL` to a hosted Postgres database and remove `DATABASE_POOL_MAX`. Uploaded photos are stored on disk, so the host needs a permanent disk or file storage. Search engines are blocked in `src/app/layout.tsx` until launch.

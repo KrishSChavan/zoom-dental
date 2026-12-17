@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { createContext, use, useCallback, useRef, useState } from "react";
+import { createContext, use, useCallback, useEffect, useRef, useState } from "react";
 
 type Toast = { id: number; text: string; bad?: boolean; undo?: () => void };
 type Show = (text: string, opts?: { bad?: boolean; undo?: () => void }) => void;
@@ -19,11 +19,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
     timer.current = setTimeout(() => setToast(null), opts?.undo || opts?.bad ? 8000 : 3000);
   }, []);
 
+  // Re-opening the popover puts each new toast above any dialog that is open.
+  const layer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!toast || !layer.current?.showPopover) return;
+    if (layer.current.matches(":popover-open")) layer.current.hidePopover();
+    layer.current.showPopover();
+  }, [toast]);
+
   return (
     <MotionConfig reducedMotion="user" transition={{ type: "spring", stiffness: 420, damping: 38 }}>
       <ToastContext value={show}>
         {children}
-        <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-6 z-50 flex justify-center">
+        <div ref={layer} popover="manual" role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 top-auto bottom-24 z-50 m-0 flex w-auto justify-center overflow-visible bg-transparent">
           <AnimatePresence mode="popLayout">
             {toast && (
               <motion.div
