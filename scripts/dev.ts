@@ -21,7 +21,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import * as schema from "../src/db/schema";
-import { seed, seedBasics } from "../src/db/seed";
+import { seed, seedBasics, seedSamples } from "../src/db/seed";
 
 const args = process.argv.slice(2);
 const mode = args.find((a) => !a.startsWith("--")) ?? "dev";
@@ -71,6 +71,15 @@ if (n === 0) {
   if (isLocal) await seed(db, { email, password });
   else await seedBasics(db, { email, password });
   console.log(isLocal ? "Added sample data." : "Created the owner login and categories.");
+}
+// SEED_SAMPLE=1 on a live database: add the sample products once, while it has none. No sample orders or customers.
+if (!isLocal && process.env.SEED_SAMPLE === "1") {
+  const [{ n: products }] = await db.select({ n: count() }).from(schema.products);
+  const [{ n: hours }] = await db.select({ n: count() }).from(schema.demoAvailability);
+  if (products === 0 && hours === 0) {
+    await seedSamples(db, { activity: false });
+    console.log("Added sample products. Remove SEED_SAMPLE once you have your own.");
+  }
 }
 await pool.end();
 

@@ -30,8 +30,18 @@ export async function seedBasics(db: Db, admin: { email: string; password: strin
   });
 }
 
+/** The local database: login, categories, sample products and sample activity. */
 export async function seed(db: Db, admin: { email: string; password: string }) {
-  const cats = await seedBasics(db, admin);
+  await seedBasics(db, admin);
+  await seedSamples(db, { activity: true });
+}
+
+/**
+ * Sample products, home page text and demo hours, into a database that already has its categories.
+ * `activity` also adds invented demo requests, customers, orders and carts, which only suit local use.
+ */
+export async function seedSamples(db: Db, { activity }: { activity: boolean }) {
+  const cats = await db.select().from(s.categories);
   await db.transaction(async (tx) => {
     const cat = (slug: string) => cats.find((c) => c.slug === slug)!;
 
@@ -160,12 +170,13 @@ export async function seed(db: Db, admin: { email: string; password: string }) {
     await tx.insert(s.siteContent).values([
       { key: "hero", value: { heading: "Mills, scanners and printers, shown in your office", body: "We bring the machine to you, run it on your kind of case, and answer questions on the spot.", productId: m4.id } },
       { key: "featured", value: { heading: "See one in person", productIds: [m4, s1, p2, f1, d3, m5].map((p) => p.id) } },
-    ]);
+    ]).onConflictDoNothing();
 
     // Demos: weekdays, 9:00 to 12:00 and 1:00 to 5:30.
     await tx.insert(s.demoAvailability).values([1, 2, 3, 4, 5].flatMap((weekday) => [
       { weekday, startMinute: 540, endMinute: 720 }, { weekday, startMinute: 780, endMinute: 1050 },
     ]));
+    if (!activity) return;
     const workdays: string[] = [];
     for (let d = addDays(miamiDay(new Date()), 2); workdays.length < 6; d = addDays(d, 1)) if (![0, 6].includes(weekdayOf(d))) workdays.push(d);
     const demo = async (day: string, minute: number, status: "requested" | "confirmed", productIds: number[], who: { name: string; practice: string; email: string; phone: string }, customerNote = "") => {
